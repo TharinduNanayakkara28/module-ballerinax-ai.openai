@@ -617,7 +617,10 @@ final readonly & map<true> RESPONSES_ONLY_MODELS = {
 final readonly & map<true> RESPONSES_ONLY_TOOL_CALL_MODELS = {
     "gpt-6-astra": true,
     "gpt-6.1-sol": true,
-    "gpt-6.1-terra": true
+    "gpt-6.1-terra": true,
+    "gpt-6.2-astra": true,
+    "gpt-6.2-sol": true,
+    "gpt-6.3-astra": true
 };
 
 # Models whose Chat Completions endpoint accepts function tools only with reasoning disabled

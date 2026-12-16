@@ -69,7 +69,7 @@ The first argument, `apiKey`, sets how the connector authenticates with the Open
 
 > **Note:** Some models are restricted on the default Chat Completions API:
 > - `GPT_5_2_PRO`, `GPT_5_3_CODEX`, `GPT_5_4_PRO` and `GPT_5_5_PRO` are available only with `apiType = openai:RESPONSES`.
-> - Tool calling and `generate()` with `GPT_6_ASTRA`, `GPT_6_1_SOL` and `GPT_6_1_TERRA` require `apiType = openai:RESPONSES`.
+> - Tool calling and `generate()` with `GPT_6_ASTRA`, `GPT_6_1_SOL`, `GPT_6_1_TERRA`, `GPT_6_2_ASTRA`, `GPT_6_2_SOL` and `GPT_6_3_ASTRA` require `apiType = openai:RESPONSES`.
 > - Tool calling and `generate()` with the `GPT_5_6` family, `GPT_6_SOL` and `GPT_6_LUNA` require `reasoningEffort = openai:NONE`, or `apiType = openai:RESPONSES`.
 
 ### Step 4: Invoke chat completion

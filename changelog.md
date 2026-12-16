@@ -5,7 +5,7 @@ This file documents all significant changes made to the Ballerina ai.openai pack
 ## [Un-released]
 
 ### Added
-- Add the GPT-6.2 and GPT-6.3 models to `OPEN_AI_MODEL_NAMES`: `gpt-6.2-astra`, `gpt-6.2-sol` and `gpt-6.3-astra`. They are available on both the Chat Completions and the Responses API, and accept `low`, `medium`, `high` and `xhigh` reasoning effort
+- Add the GPT-6.2 and GPT-6.3 models to `OPEN_AI_MODEL_NAMES`: `gpt-6.2-astra`, `gpt-6.2-sol` and `gpt-6.3-astra`. They accept `low`, `medium`, `high` and `xhigh` reasoning effort. They are available on both the Chat Completions and the Responses API, but tool calling and `generate()` with them require the Responses API: they cannot disable reasoning, and OpenAI rejects function tools with reasoning on Chat Completions. Using tools with them on Chat Completions returns an `ai:Error` before the request is sent
 - [Add support for the OpenAI Responses API, selectable through the `apiType` configuration](https://github.com/wso2/product-ballerina-integrator/issues/2457)
 - [Add the current OpenAI model families to `OPEN_AI_MODEL_NAMES`: `gpt-5.6`, `gpt-5.5`, `gpt-5.5-pro`, `gpt-5.4`, `gpt-5.4-mini`, `gpt-5.4-nano`, `gpt-5.4-pro` and `gpt-5.3-codex`](https://github.com/wso2/product-ballerina-integrator/issues/2457)
 - [Add a `reasoningEffort` initialization parameter for reasoning-capable models, applied on both the Chat Completions (`reasoning_effort`) and the Responses (`reasoning.effort`) APIs, matching `ai.azure`](https://github.com/wso2/product-ballerina-integrator/issues/2457)

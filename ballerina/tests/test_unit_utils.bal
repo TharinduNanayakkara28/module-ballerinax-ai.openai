@@ -100,13 +100,14 @@ function testValidateChatCompletionsToolCall() {
     // Models without a Chat Completions tool-calling restriction.
     test:assertTrue(validateChatCompletionsToolCall(GPT_4_1, ()) is ());
     test:assertTrue(validateChatCompletionsToolCall(GPT_5_5, MEDIUM) is ());
-    test:assertTrue(validateChatCompletionsToolCall(GPT_6_2_ASTRA, HIGH) is ());
-    test:assertTrue(validateChatCompletionsToolCall(GPT_6_2_SOL, ()) is ());
-    test:assertTrue(validateChatCompletionsToolCall(GPT_6_3_ASTRA, MEDIUM) is ());
-    // gpt-6-astra and gpt-6.1-sol/terra need the Responses API for tools, whatever the effort.
+    // gpt-6-astra, gpt-6.1-sol/terra, gpt-6.2-astra/sol and gpt-6.3-astra need the Responses API for
+    // tools, whatever the effort.
     test:assertTrue(validateChatCompletionsToolCall(GPT_6_ASTRA, HIGH) is ai:Error);
     test:assertTrue(validateChatCompletionsToolCall(GPT_6_1_SOL, ()) is ai:Error);
     test:assertTrue(validateChatCompletionsToolCall(GPT_6_1_TERRA, NONE) is ai:Error);
+    test:assertTrue(validateChatCompletionsToolCall(GPT_6_2_ASTRA, HIGH) is ai:Error);
+    test:assertTrue(validateChatCompletionsToolCall(GPT_6_2_SOL, ()) is ai:Error);
+    test:assertTrue(validateChatCompletionsToolCall(GPT_6_3_ASTRA, XHIGH) is ai:Error);
     // The gpt-5.6 family and gpt-6-sol/luna accept tools only with reasoning disabled.
     test:assertTrue(validateChatCompletionsToolCall(GPT_5_6, NONE) is ());
     test:assertTrue(validateChatCompletionsToolCall(GPT_5_6, ()) is ai:Error);
