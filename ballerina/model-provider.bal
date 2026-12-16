@@ -545,12 +545,6 @@ isolated function convertFunctionsToCompletionTools(ai:ChatCompletionFunctions[]
 # This is an explicit list rather than a name-prefix test, so that a non-reasoning variant sharing a
 # family prefix (such as the retired `gpt-5*-chat-latest` models) is never sent the parameter.
 final readonly & map<true> REASONING_MODELS = {
-    "o3": true,
-    "o3-pro": true,
-    "gpt-5": true,
-    "gpt-5-mini": true,
-    "gpt-5-nano": true,
-    "gpt-5-pro": true,
     "gpt-5.1": true,
     "gpt-5.2": true,
     "gpt-5.2-pro": true,
@@ -569,20 +563,19 @@ final readonly & map<true> REASONING_MODELS = {
     "gpt-6-sol": true,
     "gpt-6-luna": true,
     "gpt-6.1-sol": true,
-    "gpt-6.1-terra": true
+    "gpt-6.1-terra": true,
+    "gpt-6.2-astra": true,
+    "gpt-6.2-sol": true,
+    "gpt-6.3-astra": true
 };
 
 # Reasoning-effort values accepted by each model, as documented in the OpenAI model catalog.
 #
-# The accepted set differs per model: `minimal` exists only on the `gpt-5` generation, `none` was
-# introduced with `gpt-5.1`, `xhigh` with `gpt-5.2`, and the `*-pro` models accept only the higher
-# levels. A reasoning model absent from this map does not publish a per-model list, in which case
-# the effort is passed through without validation.
+# The accepted set differs per model: `none` was introduced with `gpt-5.1`, `xhigh` with `gpt-5.2`,
+# and the `*-pro` models accept only the higher levels. `minimal` was accepted only by the `gpt-5`
+# generation, which OpenAI has shut down, so no model listed here accepts it. A reasoning model absent
+# from this map does not publish a per-model list, in which case the effort is passed through without validation.
 final readonly & map<ReasoningEffort[]> SUPPORTED_REASONING_EFFORTS = {
-    "gpt-5": [MINIMAL, LOW, MEDIUM, HIGH],
-    "gpt-5-mini": [MINIMAL, LOW, MEDIUM, HIGH],
-    "gpt-5-nano": [MINIMAL, LOW, MEDIUM, HIGH],
-    "gpt-5-pro": [HIGH],
     "gpt-5.1": [NONE, LOW, MEDIUM, HIGH],
     "gpt-5.2": [NONE, LOW, MEDIUM, HIGH, XHIGH],
     "gpt-5.2-pro": [MEDIUM, HIGH, XHIGH],
@@ -599,18 +592,20 @@ final readonly & map<ReasoningEffort[]> SUPPORTED_REASONING_EFFORTS = {
     "gpt-5.6-sol": [NONE, LOW, MEDIUM, HIGH, XHIGH],
     "gpt-5.6-terra": [NONE, LOW, MEDIUM, HIGH, XHIGH],
     "gpt-5.6-luna": [NONE, LOW, MEDIUM, HIGH, XHIGH],
-    // gpt-6-astra and gpt-6.1-sol cannot disable reasoning, so they do not accept `none`.
+    // gpt-6-astra, gpt-6.1-sol, gpt-6.2-astra, gpt-6.2-sol and gpt-6.3-astra cannot disable reasoning,
+    // so they do not accept `none`.
     "gpt-6-astra": [LOW, MEDIUM, HIGH, XHIGH],
     "gpt-6-sol": [NONE, LOW, MEDIUM, HIGH, XHIGH],
     "gpt-6-luna": [NONE, LOW, MEDIUM, HIGH, XHIGH],
     "gpt-6.1-sol": [LOW, MEDIUM, HIGH, XHIGH],
-    "gpt-6.1-terra": [NONE, LOW, MEDIUM, HIGH, XHIGH]
+    "gpt-6.1-terra": [NONE, LOW, MEDIUM, HIGH, XHIGH],
+    "gpt-6.2-astra": [LOW, MEDIUM, HIGH, XHIGH],
+    "gpt-6.2-sol": [LOW, MEDIUM, HIGH, XHIGH],
+    "gpt-6.3-astra": [LOW, MEDIUM, HIGH, XHIGH]
 };
 
 # Models that are served only by the Responses API; OpenAI rejects every Chat Completions request for them.
 final readonly & map<true> RESPONSES_ONLY_MODELS = {
-    "o3-pro": true,
-    "gpt-5-pro": true,
     "gpt-5.2-pro": true,
     "gpt-5.3-codex": true,
     "gpt-5.4-pro": true,

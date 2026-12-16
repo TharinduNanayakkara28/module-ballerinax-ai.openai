@@ -18,13 +18,13 @@ import ballerina/ai;
 import ballerina/test;
 
 // Reasoning-capable provider over the Responses API.
-final ModelProvider reasoningProvider = check new (API_KEY, GPT_5, SERVICE_URL,
+final ModelProvider reasoningProvider = check new (API_KEY, GPT_5_5, SERVICE_URL,
         reasoningEffort = "low", apiType = RESPONSES);
 // Provider with temperature disabled.
 final ModelProvider noTempProvider = check new (API_KEY, GPT_4_1, SERVICE_URL,
         temperature = (), apiType = CHAT_COMPLETIONS);
 // Reasoning-capable provider over the Chat Completions API.
-final ModelProvider chatReasoningProvider = check new (API_KEY, GPT_5, SERVICE_URL,
+final ModelProvider chatReasoningProvider = check new (API_KEY, GPT_5_5, SERVICE_URL,
         reasoningEffort = "low", apiType = CHAT_COMPLETIONS);
 
 final ai:ChatCompletionFunctions[] weatherTool = [
