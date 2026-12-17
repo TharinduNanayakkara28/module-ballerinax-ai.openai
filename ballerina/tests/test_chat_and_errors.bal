@@ -17,13 +17,11 @@
 import ballerina/ai;
 import ballerina/test;
 
-// Provider using the ReAct flow (model without native tool-call support) over Chat Completions.
-final ModelProvider reactProvider = check new (API_KEY, CHATGPT_4O_LATEST, SERVICE_URL, apiType = CHAT_COMPLETIONS);
 // Reasoning-capable provider over the Responses API.
 final ModelProvider reasoningProvider = check new (API_KEY, GPT_5, SERVICE_URL,
         reasoningEffort = "low", apiType = RESPONSES);
 // Provider with temperature disabled.
-final ModelProvider noTempProvider = check new (API_KEY, GPT_4_TURBO, SERVICE_URL,
+final ModelProvider noTempProvider = check new (API_KEY, GPT_4_1, SERVICE_URL,
         temperature = (), apiType = CHAT_COMPLETIONS);
 // Reasoning-capable provider over the Chat Completions API.
 final ModelProvider chatReasoningProvider = check new (API_KEY, GPT_5, SERVICE_URL,
@@ -134,27 +132,45 @@ function testChatCompletionsChatMalformedToolArgs() {
     test:assertTrue(result is ai:Error);
 }
 
-// ===================================================================
-// ReAct (Chat Completions) chat() tests
-// ===================================================================
-
 @test:Config
-function testReActChatFinalAnswer() returns ai:Error? {
-    ai:ChatMessage[] messages = [
-        <ai:ChatSystemMessage>{role: "system", content: "Answer the question."},
-        <ai:ChatUserMessage>{role: "user", content: "Summarize the plot."}
-    ];
-    ai:ChatAssistantMessage result = check reactProvider->chat(messages, weatherTool);
-    test:assertEquals(result.content, "This is the final ReAct answer.");
+function testChatCompletionsChatWithToolsRejectedForResponsesOnlyToolModel() returns ai:Error? {
+    ModelProvider gpt61Provider = check new (API_KEY, GPT_6_1_SOL, SERVICE_URL);
+    ai:ChatUserMessage userMsg = {role: "user", content: "What is the weather in London?"};
+    ai:ChatAssistantMessage|ai:Error result = gpt61Provider->chat(userMsg, weatherTool);
+    if result !is ai:Error {
+        test:assertFail("Expected an error when gpt-6.1-sol is given tools on the Chat Completions API");
+    }
+    test:assertTrue(result.message().includes("only through the Responses API"), result.message());
 }
 
 @test:Config
-function testReActChatToolCall() returns ai:Error? {
-    ai:ChatMessage[] messages = [
-        <ai:ChatSystemMessage>{role: "system", content: "Answer the question."},
-        <ai:ChatUserMessage>{role: "user", content: "What is the weather in London?"}
-    ];
-    ai:ChatAssistantMessage result = check reactProvider->chat(messages, weatherTool);
+function testChatCompletionsGenerateRejectedForResponsesOnlyToolModel() returns ai:Error? {
+    // generate() relies on a forced tool call, so it is subject to the same restriction as chat() with tools.
+    ModelProvider gpt61Provider = check new (API_KEY, GPT_6_1_TERRA, SERVICE_URL);
+    int|ai:Error result = gpt61Provider->generate(`rate this out of 10`);
+    if result !is ai:Error {
+        test:assertFail("Expected generate() to fail for gpt-6.1-terra on the Chat Completions API");
+    }
+    test:assertTrue(result.message().includes("only through the Responses API"), result.message());
+}
+
+@test:Config
+function testChatCompletionsChatWithToolsRejectedWithoutNoneEffort() returns ai:Error? {
+    // gpt-6-luna defaults to `medium` reasoning, which does not allow tools on the Chat Completions API.
+    ModelProvider gpt6LunaProvider = check new (API_KEY, GPT_6_LUNA, SERVICE_URL);
+    ai:ChatUserMessage userMsg = {role: "user", content: "What is the weather in London?"};
+    ai:ChatAssistantMessage|ai:Error result = gpt6LunaProvider->chat(userMsg, weatherTool);
+    if result !is ai:Error {
+        test:assertFail("Expected an error when gpt-6-luna is given tools without 'reasoningEffort = NONE'");
+    }
+    test:assertTrue(result.message().includes("only with 'reasoningEffort = NONE'"), result.message());
+}
+
+@test:Config
+function testChatCompletionsChatWithToolsAllowedWithNoneEffort() returns ai:Error? {
+    ModelProvider gpt6SolProvider = check new (API_KEY, GPT_6_SOL, SERVICE_URL, reasoningEffort = NONE);
+    ai:ChatUserMessage userMsg = {role: "user", content: "What is the weather in London?"};
+    ai:ChatAssistantMessage result = check gpt6SolProvider->chat(userMsg, weatherTool);
     ai:FunctionCall[]? toolCalls = result.toolCalls;
     test:assertTrue(toolCalls is ai:FunctionCall[]);
     if toolCalls is ai:FunctionCall[] {
@@ -162,20 +178,32 @@ function testReActChatToolCall() returns ai:Error? {
     }
 }
 
+// The Responses API has no GPT-6 tool-calling restriction, so every GPT-6 model can use tools and
+// generate() there, at any supported reasoning effort.
+
 @test:Config
-function testReActChatWithAssistantHistory() returns ai:Error? {
-    // Exercises the ReAct request-message builder for assistant messages carrying tool calls & content.
-    ai:ChatMessage[] messages = [
-        <ai:ChatSystemMessage>{role: "system", content: "Answer the question."},
-        <ai:ChatUserMessage>{role: "user", content: "Summarize the report."},
-        <ai:ChatAssistantMessage>{
-            role: "assistant",
-            content: "Prior reasoning.",
-            toolCalls: [{id: "call_1", name: "get_weather", arguments: {"city": "London"}}]
+function testResponsesChatWithToolsForGpt6Models() returns ai:Error? {
+    OPEN_AI_MODEL_NAMES[] gpt6Models = [GPT_6_1_SOL, GPT_6_1_TERRA, GPT_6_SOL, GPT_6_LUNA, GPT_6_ASTRA];
+    foreach OPEN_AI_MODEL_NAMES model in gpt6Models {
+        ModelProvider gpt6Provider = check new (API_KEY, model, SERVICE_URL, apiType = RESPONSES);
+        ai:ChatUserMessage userMsg = {role: "user", content: "What is the weather in London?"};
+        ai:ChatAssistantMessage result = check gpt6Provider->chat(userMsg, weatherTool);
+        ai:FunctionCall[]? toolCalls = result.toolCalls;
+        if toolCalls !is ai:FunctionCall[] {
+            test:assertFail(string `Expected a tool call from '${model}' over the Responses API`);
         }
-    ];
-    ai:ChatAssistantMessage result = check reactProvider->chat(messages, weatherTool);
-    test:assertEquals(result.content, "This is the final ReAct answer.");
+        test:assertEquals(toolCalls[0].name, "get_weather");
+    }
+}
+
+@test:Config
+function testResponsesGenerateForGpt6Model() returns ai:Error? {
+    ModelProvider gpt61Provider = check new (API_KEY, GPT_6_1_TERRA, SERVICE_URL,
+            reasoningEffort = HIGH, apiType = RESPONSES);
+    int rating = check gpt61Provider->generate(`Rate this blog out of 10.
+        Title: ${blog1.title}
+        Content: ${blog1.content}`);
+    test:assertEquals(rating, 4);
 }
 
 // ===================================================================
@@ -239,7 +267,7 @@ function testResponsesChatWithStopReturnsError() {
 function testDefaultApiTypeIsChatCompletions() returns ai:Error? {
     // A provider created without an explicit `apiType` must use the Chat Completions API. `stop` is
     // honored there and rejected on the Responses API, so a successful call proves the routing.
-    ModelProvider defaultProvider = check new (API_KEY, GPT_4_TURBO, SERVICE_URL);
+    ModelProvider defaultProvider = check new (API_KEY, GPT_4_1, SERVICE_URL);
     ai:ChatUserMessage userMsg = {role: "user", content: "Hello, how are you?"};
     ai:ChatAssistantMessage result = check defaultProvider->chat(userMsg, [], "STOPSEQ");
     test:assertEquals(result.content, "This is a mock response for: Hello, how are you?");

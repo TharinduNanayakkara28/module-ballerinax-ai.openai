@@ -20,7 +20,7 @@ import ballerina/test;
 const STREAM_SERVICE_URL = "http://localhost:8081/sse";
 
 isolated function chatStreamProvider(string scenario) returns ModelProvider|ai:Error =>
-    new (API_KEY, GPT_4_TURBO, string `${STREAM_SERVICE_URL}/${scenario}`, apiType = CHAT_COMPLETIONS);
+    new (API_KEY, GPT_4_1, string `${STREAM_SERVICE_URL}/${scenario}`, apiType = CHAT_COMPLETIONS);
 
 isolated function responsesStreamProvider(string scenario) returns ModelProvider|ai:Error =>
     new (API_KEY, GPT_4O, string `${STREAM_SERVICE_URL}/${scenario}`, apiType = RESPONSES);

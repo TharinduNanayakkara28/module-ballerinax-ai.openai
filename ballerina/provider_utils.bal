@@ -227,7 +227,8 @@ isolated function handleParseResponseError(error chatResponseError) returns erro
     return chatResponseError;
 }
 
-isolated function generateLlmResponse(chat:Client llmClient, OPEN_AI_MODEL_NAMES modelType,
+isolated function generateLlmResponse(ClientProvider clientProvider, map<string> & readonly headers,
+        OPEN_AI_MODEL_NAMES modelType,
         decimal? temperature, int maxTokens, ReasoningEffort? reasoningEffort,
         ai:Prompt prompt, typedesc<json> expectedResponseTypedesc) returns anydata|ai:Error {
     observe:GenerateContentSpan span = observe:createGenerateContentSpan(modelType);
@@ -237,6 +238,7 @@ isolated function generateLlmResponse(chat:Client llmClient, OPEN_AI_MODEL_NAMES
     ResponseSchema responseSchema;
     chat:ChatCompletionTool[] tools;
     do {
+        check validateChatCompletionsToolCall(modelType, reasoningEffort);
         content = check generateChatCreationContent(prompt);
         responseSchema = check getExpectedResponseSchema(expectedResponseTypedesc);
         tools = check getGetResultsTool(responseSchema.schema);
@@ -264,7 +266,13 @@ isolated function generateLlmResponse(chat:Client llmClient, OPEN_AI_MODEL_NAMES
         request.reasoning_effort = reasoningEffort;
     }
     span.addInputMessages(request.messages.toJson());
-    chat:CreateChatCompletionResponse|error response = llmClient->/chat/completions.post(request);
+    chat:Client|ai:Error llmClient = getChatClient(clientProvider);
+    if llmClient is ai:Error {
+        span.close(llmClient);
+        return llmClient;
+    }
+    chat:CreateChatCompletionResponse|error response =
+        llmClient->/chat/completions.post(request, headers);
     if response is error {
         ai:Error err = error("LLM call failed: " + response.message(), detail = response.detail(), cause = response.cause());
         span.close(err);

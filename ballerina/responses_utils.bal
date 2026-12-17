@@ -25,11 +25,8 @@ import ballerinax/openai.responses;
 # User, assistant, and function messages are converted to typed input items.
 #
 # + messages - List of chat messages or a single user message
-# + tools - Tool definitions (used for ReAct prompt construction on unsupported models)
-# + modelType - The model type (used to determine tool call support)
 # + return - A tuple of [input items, optional instructions] or an error
-isolated function convertToResponsesInput(ai:ChatMessage[]|ai:ChatUserMessage messages,
-        ai:ChatCompletionFunctions[] tools, OPEN_AI_MODEL_NAMES modelType)
+isolated function convertToResponsesInput(ai:ChatMessage[]|ai:ChatUserMessage messages)
         returns [responses:InputParam, string?]|ai:Error {
     if messages is ai:ChatUserMessage {
         responses:InputItem item = <responses:EasyInputMessage>{
@@ -41,18 +38,13 @@ isolated function convertToResponsesInput(ai:ChatMessage[]|ai:ChatUserMessage me
 
     responses:InputItem[] inputItems = [];
     string[] instructionParts = [];
-    boolean supportsToolCalls = isToolCallSupported(modelType);
     // Pairs each tool result with the assistant tool call it answers when the caller's
     // messages carry no ids of their own.
     ToolCallIdRegistry registry = {};
 
     foreach ai:ChatMessage message in messages {
         if message is ai:ChatSystemMessage {
-            string content = check getChatMessageStringContent(message.content);
-            if !supportsToolCalls && tools.length() > 0 {
-                content = constructReActPrompt(extractToolInfo(tools), content);
-            }
-            instructionParts.push(content);
+            instructionParts.push(check getChatMessageStringContent(message.content));
         } else if message is ai:ChatUserMessage {
             inputItems.push(<responses:EasyInputMessage>{
                 role: ai:USER,
@@ -61,17 +53,6 @@ isolated function convertToResponsesInput(ai:ChatMessage[]|ai:ChatUserMessage me
         } else if message is ai:ChatAssistantMessage {
             ai:FunctionCall[]? toolCalls = message.toolCalls;
             if toolCalls is ai:FunctionCall[] && toolCalls.length() > 0 {
-                if !supportsToolCalls {
-                    // ReAct path: the model is driven by the prompt folded into `instructions` and
-                    // the request declares no tools, so a `function_call` item would refer to a tool
-                    // the request never defined. Replay the call as the fenced JSON the prompt asks
-                    // for, exactly as the Chat Completions path does.
-                    inputItems.push(<responses:EasyInputMessage>{
-                        role: ai:ASSISTANT,
-                        content: formatFunctionCallToJsonWithFences(toolCalls[0])
-                    });
-                    continue;
-                }
                 // If the assistant message also has text content, emit it first
                 string? content = message?.content;
                 if content is string {
@@ -91,19 +72,10 @@ isolated function convertToResponsesInput(ai:ChatMessage[]|ai:ChatUserMessage me
                 string content = message?.content ?: "";
                 inputItems.push(<responses:EasyInputMessage>{
                     role: ai:ASSISTANT,
-                    content: supportsToolCalls ? content : formatFinalAnswerToJsonWithFences(content)
+                    content
                 });
             }
         } else if message is ai:ChatFunctionMessage {
-            if !supportsToolCalls {
-                // ReAct path: with no `function_call` item to answer, the observation goes back as
-                // a plain user turn, which is what the ReAct prompt tells the model to expect.
-                inputItems.push(<responses:EasyInputMessage>{
-                    role: ai:USER,
-                    content: message?.content ?: ""
-                });
-                continue;
-            }
             inputItems.push({
                 'type: "function_call_output",
                 call_id: claimToolCallId(message.name, message.id, registry),
@@ -255,7 +227,8 @@ isolated function convertContentPartsForResponses(DocumentContentPart[] parts) r
 # This mirrors the Chat Completions `generateLlmResponse` but uses the Responses API.
 # Uses the same getResults tool-forcing pattern with flat tool definitions.
 #
-# + responsesClient - The chat client for the Responses API
+# + clientProvider - Provides the client for the Responses API
+# + headers - The `OpenAI-Organization` and `OpenAI-Project` headers to send with the request
 # + modelType - The model to use
 # + temperature - The sampling temperature for the response
 # + maxTokens - The maximum number of tokens to generate in the response
@@ -263,8 +236,8 @@ isolated function convertContentPartsForResponses(DocumentContentPart[] parts) r
 # + prompt - The user prompt
 # + expectedResponseTypedesc - The expected response type descriptor
 # + return - The parsed response or an error
-isolated function generateLlmResponseViaResponses(responses:Client responsesClient, OPEN_AI_MODEL_NAMES modelType,
-        decimal? temperature, int maxTokens, ReasoningEffort? reasoningEffort,
+isolated function generateLlmResponseViaResponses(ClientProvider clientProvider, map<string> & readonly headers,
+        OPEN_AI_MODEL_NAMES modelType, decimal? temperature, int maxTokens, ReasoningEffort? reasoningEffort,
         ai:Prompt prompt, typedesc<json> expectedResponseTypedesc)
         returns anydata|ai:Error {
     observe:GenerateContentSpan span = observe:createGenerateContentSpan(modelType);
@@ -338,7 +311,13 @@ isolated function generateLlmResponseViaResponses(responses:Client responsesClie
 
     span.addInputMessages([inputMessage].toJson());
 
-    responses:Response|error response = responsesClient->/responses.post(request);
+    responses:Client|ai:Error responsesClient = getResponsesClient(clientProvider);
+    if responsesClient is ai:Error {
+        span.close(responsesClient);
+        return responsesClient;
+    }
+    responses:Response|error response =
+        responsesClient->/responses.post(request, headers);
     if response is error {
         ai:Error err = error("LLM call failed: " + response.message(), detail = response.detail(), cause = response.cause());
         span.close(err);

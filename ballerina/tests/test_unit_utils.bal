@@ -20,7 +20,7 @@ import ballerinax/openai.chat;
 import ballerinax/openai.responses;
 
 // ===================================================================
-// react-utils.bal unit tests
+// Shared test fixtures
 // ===================================================================
 
 final ai:ChatCompletionFunctions[] sampleTools = [
@@ -39,168 +39,22 @@ final ai:ChatCompletionFunctions[] sampleTools = [
     }
 ];
 
-@test:Config
-function testIsToolCallSupported() {
-    test:assertTrue(isToolCallSupported(GPT_4O));
-    test:assertTrue(isToolCallSupported(GPT_4_TURBO));
-    test:assertFalse(isToolCallSupported(CHATGPT_4O_LATEST));
-}
-
-@test:Config
-function testExtractToolInfo() {
-    ToolInfo info = extractToolInfo(sampleTools);
-    test:assertEquals(info.toolList, "get_weather, get_time");
-    test:assertTrue(info.toolIntro.includes("get_weather"));
-    test:assertTrue(info.toolIntro.includes("get_time"));
-}
-
-@test:Config
-function testConstructReActPrompt() {
-    string prompt = constructReActPrompt(extractToolInfo(sampleTools), "Follow the rules.");
-    test:assertTrue(prompt.includes("get_weather"));
-    test:assertTrue(prompt.includes("Final Answer"));
-    test:assertTrue(prompt.includes("Follow the rules."));
-}
-
-@test:Config
-function testParseReActLlmResponseNil() {
-    LlmChatResponse|ai:LlmToolResponse|ai:LlmInvalidGenerationError result = parseReActLlmResponse(());
-    test:assertTrue(result is ai:LlmInvalidGenerationError);
-}
-
-@test:Config
-function testParseReActLlmResponseFinalAnswer() {
-    string resp = string `${BACKTICKS}
-{
-  "action": "Final Answer",
-  "action_input": "The answer is 42"
-}
-${BACKTICKS}`;
-    LlmChatResponse|ai:LlmToolResponse|ai:LlmInvalidGenerationError result = parseReActLlmResponse(resp);
-    test:assertTrue(result is LlmChatResponse);
-    if result is LlmChatResponse {
-        test:assertEquals(result.content, "The answer is 42");
-    }
-}
-
-@test:Config
-function testParseReActLlmResponseToolCall() {
-    string resp = string `${BACKTICKS}
-{
-  "action": "get_weather",
-  "action_input": {"city": "London"}
-}
-${BACKTICKS}`;
-    LlmChatResponse|ai:LlmToolResponse|ai:LlmInvalidGenerationError result = parseReActLlmResponse(resp);
-    test:assertTrue(result is ai:LlmToolResponse);
-    if result is ai:LlmToolResponse {
-        test:assertEquals(result.name, "get_weather");
-        test:assertEquals(result.arguments, {"city": "London"});
-    }
-}
-
-@test:Config
-function testParseReActLlmResponseInvalidJson() {
-    string resp = string `${BACKTICKS}
-this is not valid json
-${BACKTICKS}`;
-    LlmChatResponse|ai:LlmToolResponse|ai:LlmInvalidGenerationError result = parseReActLlmResponse(resp);
-    test:assertTrue(result is ai:LlmInvalidGenerationError);
-}
-
-@test:Config
-function testParseReActLlmResponseTooFewSegments() {
-    LlmChatResponse|ai:LlmToolResponse|ai:LlmInvalidGenerationError result = parseReActLlmResponse("no braces here");
-    test:assertTrue(result is ai:LlmInvalidGenerationError);
-}
-
-@test:Config
-function testParseReActLlmResponseInvalidAction() {
-    // A JSON blob missing the action name results in an invalid tool response.
-    string resp = string `${BACKTICKS}
-{
-  "action_input": {"city": "London"}
-}
-${BACKTICKS}`;
-    LlmChatResponse|ai:LlmToolResponse|ai:LlmInvalidGenerationError result = parseReActLlmResponse(resp);
-    test:assertTrue(result is ai:LlmInvalidGenerationError);
-}
-
-@test:Config
-function testNormalizeLlmResponseWrapsBareJsonObject() {
-    // Bare JSON object without fences: should be wrapped and parseable.
-    string resp = "{\"action\": \"Final Answer\", \"action_input\": \"hi\"}";
-    LlmChatResponse|ai:LlmToolResponse|ai:LlmInvalidGenerationError result = parseReActLlmResponse(resp);
-    test:assertTrue(result is LlmChatResponse);
-    if result is LlmChatResponse {
-        test:assertEquals(result.content, "hi");
-    }
-}
-
-@test:Config
-function testNormalizeLlmResponseExtractsEmbeddedJson() {
-    // JSON embedded within surrounding text and no fences.
-    string resp = "Thought: I know the answer {\"action\": \"Final Answer\", \"action_input\": \"done\"} end";
-    LlmChatResponse|ai:LlmToolResponse|ai:LlmInvalidGenerationError result = parseReActLlmResponse(resp);
-    test:assertTrue(result is LlmChatResponse);
-    if result is LlmChatResponse {
-        test:assertEquals(result.content, "done");
-    }
-}
-
-@test:Config
-function testNormalizeLlmResponseStripsJsonFenceLabel() {
-    string resp = string `${BACKTICKS}json
-{"action": "Final Answer", "action_input": "labeled"}
-${BACKTICKS}`;
-    LlmChatResponse|ai:LlmToolResponse|ai:LlmInvalidGenerationError result = parseReActLlmResponse(resp);
-    test:assertTrue(result is LlmChatResponse);
-    if result is LlmChatResponse {
-        test:assertEquals(result.content, "labeled");
-    }
-}
-
-@test:Config
-function testFormatFunctionCallToJsonWithFences() {
-    ai:FunctionCall fc = {name: "get_weather", arguments: {"city": "Paris"}};
-    string formatted = formatFunctionCallToJsonWithFences(fc);
-    test:assertTrue(formatted.includes("get_weather"));
-    test:assertTrue(formatted.includes("action_input"));
-    test:assertTrue(formatted.includes("Paris"));
-}
-
-@test:Config
-function testFormatFinalAnswerToJsonWithFences() {
-    string formatted = formatFinalAnswerToJsonWithFences("this is the final answer");
-    test:assertTrue(formatted.includes("Final Answer"));
-    test:assertTrue(formatted.includes("this is the final answer"));
-}
-
 // ===================================================================
 // model-provider.bal standalone function unit tests
 // ===================================================================
 
 @test:Config
 function testSupportsReasoning() {
-    test:assertFalse(supportsReasoning(O1_MINI));
-    test:assertTrue(supportsReasoning(O1));
     test:assertTrue(supportsReasoning(O3));
-    test:assertTrue(supportsReasoning(O3_MINI));
-    test:assertTrue(supportsReasoning(O4_MINI));
     test:assertTrue(supportsReasoning(GPT_5));
     test:assertTrue(supportsReasoning(GPT_5_MINI));
     test:assertTrue(supportsReasoning(GPT_5_6_SOL));
     test:assertTrue(supportsReasoning(GPT_5_5_PRO));
+    test:assertTrue(supportsReasoning(GPT_5_6_LUNA));
+    test:assertTrue(supportsReasoning(GPT_6_ASTRA));
+    test:assertTrue(supportsReasoning(GPT_6_1_TERRA));
     test:assertFalse(supportsReasoning(GPT_4O));
-    test:assertFalse(supportsReasoning(GPT_3_5_TURBO));
-}
-
-@test:Config
-function testSupportsReasoningIsFalseForChatVariants() {
-    // The `*-chat-latest` models share the `gpt-5` prefix but are not reasoning models.
-    test:assertFalse(supportsReasoning(GPT_5_CHAT));
-    test:assertFalse(supportsReasoning(GPT_5_1_CHAT));
-    test:assertFalse(supportsReasoning(GPT_5_2_CHAT));
+    test:assertFalse(supportsReasoning(GPT_4_1));
 }
 
 @test:Config
@@ -210,6 +64,9 @@ function testValidateReasoningEffortAcceptsSupportedEfforts() {
     test:assertTrue(validateReasoningEffort(GPT_5_2, XHIGH) is ());
     test:assertTrue(validateReasoningEffort(GPT_5_PRO, HIGH) is ());
     test:assertTrue(validateReasoningEffort(GPT_5_6_SOL, XHIGH) is ());
+    test:assertTrue(validateReasoningEffort(GPT_6_ASTRA, XHIGH) is ());
+    test:assertTrue(validateReasoningEffort(GPT_6_1_TERRA, NONE) is ());
+    test:assertTrue(validateReasoningEffort(GPT_6_LUNA, NONE) is ());
     // No reasoning effort at all is always valid.
     test:assertTrue(validateReasoningEffort(GPT_4O, ()) is ());
     test:assertTrue(validateReasoningEffort(GPT_5, ()) is ());
@@ -227,6 +84,53 @@ function testValidateReasoningEffortRejectsUnsupportedEfforts() {
     test:assertTrue(validateReasoningEffort(GPT_5_PRO, LOW) is ai:Error);
     // The `*-pro` models do not accept the lower levels.
     test:assertTrue(validateReasoningEffort(GPT_5_5_PRO, NONE) is ai:Error);
+    // gpt-6-astra and gpt-6.1-sol cannot disable reasoning, and no gpt-6 model accepts `minimal`.
+    test:assertTrue(validateReasoningEffort(GPT_6_ASTRA, NONE) is ai:Error);
+    test:assertTrue(validateReasoningEffort(GPT_6_1_SOL, NONE) is ai:Error);
+    test:assertTrue(validateReasoningEffort(GPT_6_SOL, MINIMAL) is ai:Error);
+}
+
+@test:Config
+function testValidateChatCompletionsToolCall() {
+    // Models without a Chat Completions tool-calling restriction.
+    test:assertTrue(validateChatCompletionsToolCall(GPT_4_1, ()) is ());
+    test:assertTrue(validateChatCompletionsToolCall(GPT_5_5, MEDIUM) is ());
+    // gpt-6-astra and gpt-6.1-sol/terra need the Responses API for tools, whatever the effort.
+    test:assertTrue(validateChatCompletionsToolCall(GPT_6_ASTRA, HIGH) is ai:Error);
+    test:assertTrue(validateChatCompletionsToolCall(GPT_6_1_SOL, ()) is ai:Error);
+    test:assertTrue(validateChatCompletionsToolCall(GPT_6_1_TERRA, NONE) is ai:Error);
+    // The gpt-5.6 family and gpt-6-sol/luna accept tools only with reasoning disabled.
+    test:assertTrue(validateChatCompletionsToolCall(GPT_5_6, NONE) is ());
+    test:assertTrue(validateChatCompletionsToolCall(GPT_5_6, ()) is ai:Error);
+    test:assertTrue(validateChatCompletionsToolCall(GPT_5_6_SOL, NONE) is ());
+    test:assertTrue(validateChatCompletionsToolCall(GPT_5_6_TERRA, LOW) is ai:Error);
+    test:assertTrue(validateChatCompletionsToolCall(GPT_5_6_LUNA, MEDIUM) is ai:Error);
+    test:assertTrue(validateChatCompletionsToolCall(GPT_6_SOL, NONE) is ());
+    test:assertTrue(validateChatCompletionsToolCall(GPT_6_LUNA, NONE) is ());
+    test:assertTrue(validateChatCompletionsToolCall(GPT_6_SOL, ()) is ai:Error);
+    test:assertTrue(validateChatCompletionsToolCall(GPT_6_LUNA, LOW) is ai:Error);
+}
+
+@test:Config
+function testValidateApiType() {
+    // Responses-only models are rejected on the Chat Completions API.
+    OPEN_AI_MODEL_NAMES[] responsesOnlyModels = [O3_PRO, GPT_5_PRO, GPT_5_2_PRO, GPT_5_3_CODEX, GPT_5_4_PRO, GPT_5_5_PRO];
+    foreach OPEN_AI_MODEL_NAMES model in responsesOnlyModels {
+        test:assertTrue(validateApiType(model, CHAT_COMPLETIONS) is ai:Error, model);
+        test:assertTrue(validateApiType(model, RESPONSES) is (), model);
+    }
+    // Other models are available on both APIs.
+    test:assertTrue(validateApiType(GPT_5_5, CHAT_COMPLETIONS) is ());
+    test:assertTrue(validateApiType(O3, CHAT_COMPLETIONS) is ());
+}
+
+@test:Config
+function testInitFailsForResponsesOnlyModelOnChatCompletions() {
+    ModelProvider|ai:Error result = new (API_KEY, GPT_5_3_CODEX, SERVICE_URL);
+    if result !is ai:Error {
+        test:assertFail("Expected initialization to fail for a Responses-only model on the Chat Completions API");
+    }
+    test:assertTrue(result.message().includes("available only through the Responses API"), result.message());
 }
 
 @test:Config
@@ -481,7 +385,7 @@ function testGetGetResultsToolChoice() {
 function testConvertToResponsesInputSingleUserMessage() returns ai:Error? {
     ai:ChatUserMessage msg = {role: "user", content: "hello"};
     [responses:InputParam, string?] [items, instructions] =
-        check convertToResponsesInput(msg, [], GPT_4O);
+        check convertToResponsesInput(msg);
     test:assertTrue(instructions is ());
     responses:InputItem[] itemArr = <responses:InputItem[]>items;
     test:assertEquals(itemArr.length(), 1);
@@ -500,7 +404,7 @@ function testConvertToResponsesInputWithSystemUserAssistantFunction() returns ai
         <ai:ChatFunctionMessage>{role: "function", name: "get_weather", id: "call_1", content: "sunny"}
     ];
     [responses:InputParam, string?] [items, instructions] =
-        check convertToResponsesInput(messages, sampleTools, GPT_4O);
+        check convertToResponsesInput(messages);
     test:assertEquals(instructions, "You are helpful.");
     responses:InputItem[] itemArr = <responses:InputItem[]>items;
     // user + assistant-content + function_call + function_call_output = 4
@@ -517,7 +421,7 @@ function testConvertToResponsesInputWithNilToolCallArguments() returns ai:Error?
             toolCalls: [{id: "call_1", name: "ping", arguments: ()}]
         }
     ];
-    [responses:InputParam, string?] [items, _] = check convertToResponsesInput(messages, sampleTools, GPT_4O);
+    [responses:InputParam, string?] [items, _] = check convertToResponsesInput(messages);
     responses:InputItem[] itemArr = <responses:InputItem[]>items;
     responses:FunctionToolCall call = <responses:FunctionToolCall>itemArr[1];
     test:assertEquals(call.arguments, "{}");
@@ -540,7 +444,7 @@ function testConvertToResponsesInputWithParallelToolCalls() returns ai:Error? {
         <ai:ChatFunctionMessage>{role: "function", name: "getTime", id: "call_time", content: "10:00"}
     ];
     [responses:InputParam, string?] [items, _] =
-        check convertToResponsesInput(messages, sampleTools, GPT_4O);
+        check convertToResponsesInput(messages);
     responses:InputItem[] itemArr = <responses:InputItem[]>items;
     // user + 2 function_call + 2 function_call_output = 5
     test:assertEquals(itemArr.length(), 5);
@@ -571,7 +475,7 @@ function testConvertToResponsesInputGeneratesDistinctIdsForRepeatedToolWithoutId
         <ai:ChatFunctionMessage>{role: "function", name: "getWeather", content: "rainy"}
     ];
     [responses:InputParam, string?] [items, _] =
-        check convertToResponsesInput(messages, sampleTools, GPT_4O);
+        check convertToResponsesInput(messages);
     responses:InputItem[] itemArr = <responses:InputItem[]>items;
     test:assertEquals(itemArr.length(), 5);
 
@@ -659,24 +563,9 @@ function testConvertToResponsesInputAssistantWithoutToolCalls() returns ai:Error
         <ai:ChatAssistantMessage>{role: "assistant", content: "just text"}
     ];
     [responses:InputParam, string?] [items, _] =
-        check convertToResponsesInput(messages, [], GPT_4O);
+        check convertToResponsesInput(messages);
     responses:InputItem[] itemArr = <responses:InputItem[]>items;
     test:assertEquals(itemArr.length(), 1);
-}
-
-@test:Config
-function testConvertToResponsesInputReActInstructions() returns ai:Error? {
-    // For models without tool-call support, tools are folded into a ReAct prompt.
-    ai:ChatMessage[] messages = [
-        <ai:ChatSystemMessage>{role: "system", content: "Base instructions."}
-    ];
-    [responses:InputParam, string?] [_, instructions] =
-        check convertToResponsesInput(messages, sampleTools, CHATGPT_4O_LATEST);
-    test:assertTrue(instructions is string);
-    if instructions is string {
-        test:assertTrue(instructions.includes("get_weather"));
-        test:assertTrue(instructions.includes("Base instructions."));
-    }
 }
 
 @test:Config
