@@ -366,6 +366,58 @@ function testResponsesChatStreamPlainTextFrameReportsThePayload() returns error?
     test:assertFalse(message.includes("FromJsonStringError"), string `The parser's error name leaked: ${message}`);
 }
 
+isolated function reasoningResponsesProvider(string scenario) returns ModelProvider|ai:Error =>
+    new (API_KEY, GPT_5, string `${STREAM_SERVICE_URL}/${scenario}`, apiType = RESPONSES, reasoningEffort = LOW);
+
+// An organization that cannot have reasoning summaries still gets its answer: the request is repeated
+// without the summary instead of failing.
+@test:Config
+function testResponsesChatStreamRetriesWithoutReasoningSummaryWhenRejected() returns error? {
+    ModelProvider model = check reasoningResponsesProvider("summaryrejected");
+    stream<ai:ChatMessageChunk, ai:Error?> chunkStream = check model->chatAsStream({role: ai:USER, content: "Say hello"});
+    ai:ChatMessageChunk[] chunks = check collectChunks(chunkStream);
+
+    string text = "";
+    foreach ai:ChatMessageChunk chunk in chunks {
+        text += chunk.content ?: "";
+    }
+    test:assertEquals(text, "Answered");
+}
+
+// `generateAsStream` drops the reasoning, so it must not ask for a summary in the first place.
+@test:Config
+function testResponsesGenerateAsStreamDoesNotRequestAReasoningSummary() returns error? {
+    ModelProvider model = check reasoningResponsesProvider("nosummary");
+    stream<string, ai:Error?> textStream = check model->generateAsStream(`Say hello`);
+    string text = "";
+    check from string fragment in textStream
+        do {
+            text += fragment;
+        };
+    test:assertEquals(text, "Answered");
+}
+
+// Only a rejection about the summary is retried; any other 400 is the caller's to see.
+@test:Config
+function testResponsesChatStreamDoesNotRetryOtherBadRequests() returns error? {
+    ModelProvider model = check reasoningResponsesProvider("badrequest");
+    stream<ai:ChatMessageChunk, ai:Error?>|ai:Error result = model->chatAsStream({role: ai:USER, content: "Say hello"});
+
+    test:assertTrue(result is ai:Error, "An unrelated 400 must fail the call");
+    test:assertTrue((<ai:Error>result).message().includes("Unsupported parameter"),
+            string `Unexpected message: ${(<ai:Error>result).message()}`);
+}
+
+@test:Config
+function testIsReasoningSummaryRejection() {
+    test:assertTrue(isReasoningSummaryRejection(error ai:LlmConnectionError(
+            "The model rejected the streaming request with status 400: Your organization must be verified to generate reasoning summaries.")));
+    test:assertFalse(isReasoningSummaryRejection(error ai:LlmConnectionError(
+            "The model rejected the streaming request with status 400: Unsupported parameter")));
+    test:assertFalse(isReasoningSummaryRejection(error ai:LlmConnectionError(
+            "The model rejected the streaming request with status 500: summaries unavailable")));
+}
+
 @test:Config
 function testResponsesChatStreamSurfacesHttpErrorStatus() returns error? {
     ModelProvider model = check responsesStreamProvider("unauthorized");

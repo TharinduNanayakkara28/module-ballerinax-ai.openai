@@ -227,7 +227,7 @@ public isolated distinct client class ModelProvider {
             ai:ChatCompletionFunctions[] tools = [], string? stop = ())
             returns stream<ai:ChatMessageChunk, ai:Error?>|ai:Error {
         if self.apiType == RESPONSES {
-            return self.chatAsStreamViaResponses(messages, tools, stop);
+            return self.chatAsStreamViaResponses(messages, tools, stop, true);
         }
         http:Client|ai:Error streamClient = getStreamClient(self.clientProvider);
         if streamClient is ai:Error {
@@ -295,7 +295,7 @@ public isolated distinct client class ModelProvider {
     // Streaming via the Responses API: builds the /responses request with stream:true,
     // opens the SSE stream, and maps the Responses events onto ai:ChatMessageChunk.
     private isolated function chatAsStreamViaResponses(ai:ChatMessage[]|ai:ChatUserMessage messages,
-            ai:ChatCompletionFunctions[] tools, string? stop)
+            ai:ChatCompletionFunctions[] tools, string? stop, boolean requestReasoningSummary)
             returns stream<ai:ChatMessageChunk, ai:Error?>|ai:Error {
         http:Client|ai:Error streamClient = getStreamClient(self.clientProvider);
         if streamClient is ai:Error {
@@ -350,14 +350,24 @@ public isolated distinct client class ModelProvider {
         ReasoningEffort? reasoningEffort = self.reasoning;
         if reasoningEffort is ReasoningEffort && supportsReasoning(self.modelType) {
             // Ask for a reasoning summary so the reasoning_summary_text.delta events stream;
-            // without it the model's thinking is not surfaced. Only the streaming path asks:
+            // without it the model's thinking is not surfaced. Only `chatAsStream` asks:
             // `ai:ChatMessageChunk` has a `reasoning` field to carry the fragments, whereas
             // `ai:ChatAssistantMessage` - what `chat()` returns - has nowhere to put a summary,
-            // so requesting one there would only pay for output nobody can read.
-            request.reasoning = {effort: reasoningEffort, summary: "auto"};
+            // and `generateAsStream` drops the reasoning, so requesting one there would only pay
+            // for output nobody can read.
+            request.reasoning = requestReasoningSummary
+                ? {effort: reasoningEffort, summary: "auto"}
+                : {effort: reasoningEffort};
         }
 
         stream<http:SseEvent, error?>|ai:Error sseStream = openSseStream(streamClient, "/responses", request, self.headers);
+        if sseStream is ai:Error && requestReasoningSummary && reasoningEffort is ReasoningEffort
+                && isReasoningSummaryRejection(sseStream) {
+            // OpenAI only returns reasoning summaries to verified organizations. The summary is a
+            // nicety, so an organization that cannot have one still gets its answer, as `chat()` does.
+            request.reasoning = {effort: reasoningEffort};
+            sseStream = openSseStream(streamClient, "/responses", request, self.headers);
+        }
         if sseStream is ai:Error {
             span.close(sseStream);
             return sseStream;
@@ -474,7 +484,15 @@ public isolated distinct client class ModelProvider {
     # + prompt - The prompt to use in the chat request
     # + return - A stream of text fragments, or an error if generation fails
     isolated remote function generateAsStream(ai:Prompt prompt) returns stream<string, ai:Error?>|ai:Error {
-        stream<ai:ChatMessageChunk, ai:Error?> chunks = check self->chatAsStream({role: ai:USER, content: prompt});
+        ai:ChatUserMessage message = {role: ai:USER, content: prompt};
+        // Only the answer text is streamed back, so a reasoning summary would be paid for and discarded.
+        stream<ai:ChatMessageChunk, ai:Error?>|ai:Error chunksOrError;
+        if self.apiType == RESPONSES {
+            chunksOrError = self.chatAsStreamViaResponses(message, [], (), false);
+        } else {
+            chunksOrError = self->chatAsStream(message);
+        }
+        stream<ai:ChatMessageChunk, ai:Error?> chunks = check chunksOrError;
         return new stream<string, ai:Error?>(new ChunkTextIterator(chunks));
     }
 
@@ -973,6 +991,16 @@ isolated function extractHttpErrorDetail(http:Response response) returns string?
 }
 
 const MAX_ERROR_DATA_LENGTH = 200;
+
+# Tells whether OpenAI rejected a streaming request because it asked for a reasoning summary, which only
+# verified organizations can have.
+#
+# + err - The error from opening the stream
+# + return - `true` for a 400 whose message is about reasoning summaries
+isolated function isReasoningSummaryRejection(ai:Error err) returns boolean {
+    string message = err.message().toLowerAscii();
+    return message.includes("status 400") && message.includes("summar");
+}
 
 # Shortens event data for use inside an error message.
 #

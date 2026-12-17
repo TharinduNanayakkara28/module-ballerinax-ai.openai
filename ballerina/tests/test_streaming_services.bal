@@ -179,6 +179,50 @@ service /sse on new http:Listener(8081) {
         ]);
     }
 
+    // An organization that is not verified cannot have reasoning summaries: OpenAI answers a request that
+    // asks for one with a 400, and answers the same request without it normally.
+    resource function post summaryrejected/responses(@http:Payload json payload)
+            returns stream<http:SseEvent, error?>|http:Response|error {
+        json|error summary = payload.reasoning.summary;
+        if summary is string {
+            http:Response response = new;
+            response.statusCode = 400;
+            response.setJsonPayload({'error: {message: "Your organization must be verified to generate reasoning " +
+                "summaries. Please go to: https://platform.openai.com/settings/organization/general and click on " +
+                "Verify Organization.", 'type: "invalid_request_error", param: "reasoning.summary"}});
+            return response;
+        }
+        return sseEvents([
+            string `{"type":"response.output_text.delta","output_index":0,"delta":"Answered"}`,
+            responsesCompleted()
+        ]);
+    }
+
+    // Rejects any request that asks for a reasoning summary, which `generateAsStream` must never do.
+    resource function post nosummary/responses(@http:Payload json payload)
+            returns stream<http:SseEvent, error?>|http:Response|error {
+        json|error summary = payload.reasoning.summary;
+        if summary is string {
+            http:Response response = new;
+            response.statusCode = 400;
+            response.setJsonPayload({'error: {message: "A reasoning summary was requested but not wanted",
+                'type: "invalid_request_error"}});
+            return response;
+        }
+        return sseEvents([
+            string `{"type":"response.output_text.delta","output_index":0,"delta":"Answered"}`,
+            responsesCompleted()
+        ]);
+    }
+
+    // Any other 400 about the request itself.
+    resource function post badrequest/responses() returns http:Response {
+        http:Response response = new;
+        response.statusCode = 400;
+        response.setJsonPayload({'error: {message: "Unsupported parameter: 'max_output_tokens'", 'type: "invalid_request_error"}});
+        return response;
+    }
+
     // The stream ends part-way: text, but no `response.completed`.
     resource function post truncated/responses() returns stream<http:SseEvent, error?>|error {
         return sseEvents([string `{"type":"response.output_text.delta","output_index":0,"delta":"Partial"}`]);
