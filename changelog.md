@@ -40,7 +40,6 @@ This file documents all significant changes made to the Ballerina ai.openai pack
 - [A completed Responses stream that produced tool calls now reports the `tool_calls` finish reason, matching the Chat Completions path](https://github.com/wso2/product-ballerina-integrator/issues/2457)
 - [`generate()` on the Responses API now reports a failed, cancelled or truncated response for what it is, instead of reporting that the model had no relevant response](https://github.com/wso2/product-ballerina-integrator/issues/2457)
 - [Tool results are paired with the assistant tool call they answer through the ids actually issued, so a call and its result no longer drift apart when only one of them carries an id](https://github.com/wso2/product-ballerina-integrator/issues/2457)
-- [Models without native tool-call support are driven through the ReAct prompt on both APIs again: the request no longer declares tools they cannot use, and tool results are no longer sent as `tool`-role messages answering a `tool_call_id` that was never issued](https://github.com/wso2/product-ballerina-integrator/issues/2457)
 - [`temperature` is sent only when the caller sets one, instead of putting an explicit `null` on the wire](https://github.com/wso2/product-ballerina-integrator/issues/2457)
 
 ## [1.2.1] - 2025-07-27
