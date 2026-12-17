@@ -892,7 +892,7 @@ isolated function validateReasoningEffort(OPEN_AI_MODEL_NAMES modelType, Reasoni
 #
 # The caller's whole `ConnectionConfig` is carried over, so a deployment that reaches
 # OpenAI through a proxy or a private truststore streams under exactly the settings its
-# non-streaming calls already use - otherwise `chat` would work and `chatStream` would fail
+# non-streaming calls already use - otherwise `chat` would work and `chatAsStream` would fail
 # on the same configuration.
 #
 # + token - The access token to authenticate with
