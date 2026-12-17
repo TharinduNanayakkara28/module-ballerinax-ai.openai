@@ -968,6 +968,20 @@ isolated function extractHttpErrorDetail(http:Response response) returns string?
     return payload.toJsonString();
 }
 
+const MAX_ERROR_DATA_LENGTH = 200;
+
+# Shortens event data for use inside an error message.
+#
+# + data - The event data
+# + return - The data, trimmed and capped at `MAX_ERROR_DATA_LENGTH` characters
+isolated function truncateForMessage(string data) returns string {
+    string trimmed = data.trim();
+    if trimmed.length() <= MAX_ERROR_DATA_LENGTH {
+        return trimmed;
+    }
+    return trimmed.substring(0, MAX_ERROR_DATA_LENGTH) + "...";
+}
+
 # Iterator that converts OpenAI's Server-Sent Event stream into a stream of
 # normalized `ai:ChatMessageChunk` values. Each `data:` line is parsed into the
 # OpenAI wire chunk and mapped via `toAiChunk`; the terminating `[DONE]` sentinel and
@@ -980,6 +994,8 @@ class OpenAiChunkIterator {
     private stream<http:SseEvent, error?> sseStream;
     private observe:ChatSpan span;
     private boolean done = false;
+    // Whether the response reached its end: a finish reason or the `[DONE]` sentinel was seen.
+    private boolean completed = false;
 
     isolated function init(stream<http:SseEvent, error?> sseStream, observe:ChatSpan span) {
         self.sseStream = sseStream;
@@ -993,10 +1009,13 @@ class OpenAiChunkIterator {
         while true {
             record {|http:SseEvent value;|}|error? event = self.sseStream.next();
             if event is () {
-                return self.finish();
+                return self.endOfStream();
             }
             if event is error {
-                return self.failStream(error ai:LlmConnectionError("Error while reading the model stream", event));
+                // The reason is in the message, not a cause: a query expression over the stream
+                // surfaces an error's cause rather than the error itself.
+                return self.failStream(error ai:LlmConnectionError(
+                        string `Error while reading the model stream: ${event.message()}`));
             }
             string? data = event.value.data;
             if data is () {
@@ -1007,12 +1026,16 @@ class OpenAiChunkIterator {
                 continue;
             }
             if trimmedData == "[DONE]" {
+                self.markCompleted();
                 return self.finish();
             }
             json|error payload = trimmedData.fromJsonString();
             if payload is error {
+                // Report the offending payload itself: the parser's own message says nothing
+                // about what the server sent (a gateway may answer with plain text).
                 return self.failStream(error ai:LlmInvalidResponseError(
-                        "Invalid or malformed chunk received from the model", payload));
+                        string `Invalid or malformed chunk received from the model: the event data is not valid JSON: ${
+                        truncateForMessage(trimmedData)}`));
             }
             string? errorMessage = extractStreamErrorFrame(payload);
             if errorMessage is string {
@@ -1021,7 +1044,7 @@ class OpenAiChunkIterator {
             CreateChatCompletionStreamResponse|error wireChunk = payload.cloneWithType();
             if wireChunk is error {
                 return self.failStream(error ai:LlmInvalidResponseError(
-                        "Unexpected chunk shape received from the model", wireChunk));
+                        string `Unexpected chunk shape received from the model: ${truncateForMessage(trimmedData)}`));
             }
             self.recordObservations(wireChunk);
             ai:ChatMessageChunk? chunk = toAiChunk(wireChunk);
@@ -1051,12 +1074,35 @@ class OpenAiChunkIterator {
             if finishReason is ai:FinishReason {
                 self.span.addFinishReason(finishReason);
                 self.span.addOutputType(observe:TEXT);
+                self.markCompleted();
             }
         }
         CompletionUsage? usage = wireChunk.usage;
         if usage is CompletionUsage {
             self.span.addInputTokenCount(usage.prompt_tokens);
             self.span.addOutputTokenCount(usage.completion_tokens);
+        }
+    }
+
+    // Called when the transport ends the stream. A response that never reached its end - no
+    // finish reason, no `[DONE]` - was cut short, and returning it as a normal completion would
+    // hand the caller a truncated answer that looks complete.
+    private isolated function endOfStream() returns ai:Error? {
+        if self.isCompleted() {
+            return self.finish();
+        }
+        return self.failStream(error ai:LlmInvalidResponseError("Model stream ended before the response was complete"));
+    }
+
+    private isolated function markCompleted() {
+        lock {
+            self.completed = true;
+        }
+    }
+
+    private isolated function isCompleted() returns boolean {
+        lock {
+            return self.completed;
         }
     }
 
@@ -1106,6 +1152,8 @@ class ResponsesChunkIterator {
     private observe:ChatSpan span;
     private ResponsesStreamState state = {};
     private boolean done = false;
+    // Whether the response reached its end: an event carrying a finish reason was delivered.
+    private boolean completed = false;
 
     isolated function init(stream<http:SseEvent, error?> sseStream, observe:ChatSpan span) {
         self.sseStream = sseStream;
@@ -1119,10 +1167,13 @@ class ResponsesChunkIterator {
         while true {
             record {|http:SseEvent value;|}|error? event = self.sseStream.next();
             if event is () {
-                return self.finish();
+                return self.endOfStream();
             }
             if event is error {
-                return self.failStream(error ai:LlmConnectionError("Error while reading the model stream", event));
+                // The reason is in the message, not a cause: a query expression over the stream
+                // surfaces an error's cause rather than the error itself.
+                return self.failStream(error ai:LlmConnectionError(
+                        string `Error while reading the model stream: ${event.message()}`));
             }
             string? data = event.value.data;
             if data is () {
@@ -1138,12 +1189,13 @@ class ResponsesChunkIterator {
             json|error payload = trimmedData.fromJsonString();
             if payload is error {
                 return self.failStream(error ai:LlmInvalidResponseError(
-                        "Invalid or malformed event received from the model", payload));
+                        string `Invalid or malformed event received from the model: the event data is not valid JSON: ${
+                        truncateForMessage(trimmedData)}`));
             }
             ResponsesStreamEvent|error ev = payload.cloneWithType();
             if ev is error {
                 return self.failStream(error ai:LlmInvalidResponseError(
-                        "Unexpected event shape received from the model", ev));
+                        string `Unexpected event shape received from the model: ${truncateForMessage(trimmedData)}`));
             }
             if ev.'type == "error" {
                 return self.failStream(error ai:LlmError(
@@ -1178,6 +1230,7 @@ class ResponsesChunkIterator {
         if finishReason is ai:FinishReason {
             self.span.addFinishReason(finishReason);
             self.span.addOutputType(observe:TEXT);
+            self.markCompleted();
         }
         ResponsesEventResponse? response = ev.response;
         if response is ResponsesEventResponse {
@@ -1186,6 +1239,28 @@ class ResponsesChunkIterator {
                 self.span.addInputTokenCount(usage.input_tokens ?: 0);
                 self.span.addOutputTokenCount(usage.output_tokens ?: 0);
             }
+        }
+    }
+
+    // Called when the transport ends the stream. A response that never reached its end - no
+    // finish reason, no `[DONE]` - was cut short, and returning it as a normal completion would
+    // hand the caller a truncated answer that looks complete.
+    private isolated function endOfStream() returns ai:Error? {
+        if self.isCompleted() {
+            return self.finish();
+        }
+        return self.failStream(error ai:LlmInvalidResponseError("Model stream ended before the response was complete"));
+    }
+
+    private isolated function markCompleted() {
+        lock {
+            self.completed = true;
+        }
+    }
+
+    private isolated function isCompleted() returns boolean {
+        lock {
+            return self.completed;
         }
     }
 

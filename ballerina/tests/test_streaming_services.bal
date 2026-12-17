@@ -77,6 +77,28 @@ service /sse on new http:Listener(8081) {
         ]);
     }
 
+    // The stream ends part-way: content, but neither a finish reason nor `[DONE]`.
+    resource function post truncated/chat/completions() returns stream<http:SseEvent, error?>|error {
+        return sseEvents([chatChunk(string `{"role":"assistant","content":"Partial"}`)]);
+    }
+
+    // A finish reason is delivered but the `[DONE]` sentinel is not, as some OpenAI-compatible
+    // gateways do. The response is complete, so this must not be reported as truncated.
+    resource function post nodone/chat/completions() returns stream<http:SseEvent, error?>|error {
+        return sseEvents([
+            chatChunk(string `{"role":"assistant","content":"Hello"}`),
+            chatChunkWithFinishReason("stop")
+        ]);
+    }
+
+    // A frame whose `data` is plain text rather than JSON, as a gateway or proxy may send.
+    resource function post plaintext/chat/completions() returns stream<http:SseEvent, error?>|error {
+        return sseEvents([
+            chatChunk(string `{"role":"assistant","content":"Partial"}`),
+            "upstream connect error or disconnect/reset before headers"
+        ]);
+    }
+
     // A rejected request: the endpoint answers with a normal JSON error body, not a stream.
     resource function post unauthorized/chat/completions() returns http:Response {
         return unauthorizedResponse();
@@ -154,6 +176,19 @@ service /sse on new http:Listener(8081) {
     resource function post errorevent/responses() returns stream<http:SseEvent, error?>|error {
         return sseEvents([
             string `{"type":"error","message":"Rate limit reached"}`
+        ]);
+    }
+
+    // The stream ends part-way: text, but no `response.completed`.
+    resource function post truncated/responses() returns stream<http:SseEvent, error?>|error {
+        return sseEvents([string `{"type":"response.output_text.delta","output_index":0,"delta":"Partial"}`]);
+    }
+
+    // A frame whose `data` is plain text rather than JSON.
+    resource function post plaintext/responses() returns stream<http:SseEvent, error?>|error {
+        return sseEvents([
+            string `{"type":"response.output_text.delta","output_index":0,"delta":"Partial"}`,
+            "upstream connect error or disconnect/reset before headers"
         ]);
     }
 

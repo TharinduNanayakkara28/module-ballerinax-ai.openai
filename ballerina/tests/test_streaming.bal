@@ -168,6 +168,79 @@ function testChatStreamSurfacesMalformedFrame() returns error? {
             "A malformed chunk is an invalid response from the model");
 }
 
+// A stream that ends with neither a finish reason nor `[DONE]` was cut short; it must not be
+// handed to the caller as a normal completion.
+@test:Config
+function testChatStreamTruncatedStreamIsAnError() returns error? {
+    ModelProvider model = check chatStreamProvider("truncated");
+    stream<ai:ChatMessageChunk, ai:Error?> chunkStream = check model->chatAsStream({role: ai:USER, content: "Say hello"});
+    ai:ChatMessageChunk[]|ai:Error result = collectChunks(chunkStream);
+
+    test:assertTrue(result is ai:LlmInvalidResponseError, "A truncated stream must fail, not look complete");
+    test:assertTrue((<ai:Error>result).message().includes("ended before the response was complete"),
+            string `Unexpected message: ${(<ai:Error>result).message()}`);
+}
+
+@test:Config
+function testGenerateAsStreamTruncatedStreamIsAnError() returns error? {
+    ModelProvider model = check chatStreamProvider("truncated");
+    stream<string, ai:Error?> textStream = check model->generateAsStream(`Say hello`);
+    string[] fragments = [];
+    ai:Error? failure = ();
+    while true {
+        record {|string value;|}|ai:Error? next = textStream.next();
+        if next is () {
+            break;
+        }
+        if next is ai:Error {
+            failure = next;
+            break;
+        }
+        fragments.push(next.value);
+    }
+    test:assertEquals(fragments, ["Partial"], "The text received before the cut-off must still be delivered");
+    test:assertTrue(failure is ai:Error, "The truncation must be reported after the partial text");
+}
+
+// A finish reason without the `[DONE]` sentinel is a complete response, not a truncated one.
+@test:Config
+function testChatStreamCompletesWithFinishReasonAndNoDoneSentinel() returns error? {
+    ModelProvider model = check chatStreamProvider("nodone");
+    stream<ai:ChatMessageChunk, ai:Error?> chunkStream = check model->chatAsStream({role: ai:USER, content: "Say hello"});
+    ai:ChatMessageChunk[] chunks = check collectChunks(chunkStream);
+
+    test:assertEquals(chunks.length(), 2);
+    test:assertEquals(chunks[1].finishReason, ai:STOP);
+}
+
+// A plain-text frame must be reported with the text the server sent, not with the JSON parser's
+// internal error name.
+@test:Config
+function testChatStreamPlainTextFrameReportsThePayload() returns error? {
+    ModelProvider model = check chatStreamProvider("plaintext");
+    stream<ai:ChatMessageChunk, ai:Error?> chunkStream = check model->chatAsStream({role: ai:USER, content: "Say hello"});
+    ai:ChatMessageChunk[]|ai:Error result = collectChunks(chunkStream);
+
+    test:assertTrue(result is ai:LlmInvalidResponseError, "A non-JSON frame is an invalid response");
+    string message = (<ai:Error>result).message();
+    test:assertTrue(message.includes("upstream connect error or disconnect/reset before headers"),
+            string `The server's text must be in the message: ${message}`);
+    test:assertFalse(message.includes("FromJsonStringError"), string `The parser's error name leaked: ${message}`);
+    test:assertTrue((<ai:Error>result).cause() is (),
+            "The reason belongs in the message: a query expression surfaces the cause instead of the error");
+}
+
+@test:Config
+function testChatStreamMalformedFrameMessageShowsThePayload() returns error? {
+    ModelProvider model = check chatStreamProvider("malformed");
+    stream<ai:ChatMessageChunk, ai:Error?> chunkStream = check model->chatAsStream({role: ai:USER, content: "Say hello"});
+    ai:ChatMessageChunk[]|ai:Error result = collectChunks(chunkStream);
+
+    string message = (<ai:Error>result).message();
+    test:assertTrue(message.includes("{not json at all"), string `The payload must be in the message: ${message}`);
+    test:assertFalse(message.includes("FromJsonStringError"), string `The parser's error name leaked: ${message}`);
+}
+
 @test:Config
 function testChatStreamSurfacesHttpErrorStatus() returns error? {
     ModelProvider model = check chatStreamProvider("unauthorized");
@@ -267,6 +340,30 @@ function testResponsesChatStreamSurfacesErrorEvent() returns error? {
     ai:Error err = <ai:Error>result;
     test:assertTrue(err.message().includes("Rate limit reached"),
             string `Unexpected error message: ${err.message()}`);
+}
+
+@test:Config
+function testResponsesChatStreamTruncatedStreamIsAnError() returns error? {
+    ModelProvider model = check responsesStreamProvider("truncated");
+    stream<ai:ChatMessageChunk, ai:Error?> chunkStream = check model->chatAsStream({role: ai:USER, content: "Say hello"});
+    ai:ChatMessageChunk[]|ai:Error result = collectChunks(chunkStream);
+
+    test:assertTrue(result is ai:LlmInvalidResponseError, "A truncated stream must fail, not look complete");
+    test:assertTrue((<ai:Error>result).message().includes("ended before the response was complete"),
+            string `Unexpected message: ${(<ai:Error>result).message()}`);
+}
+
+@test:Config
+function testResponsesChatStreamPlainTextFrameReportsThePayload() returns error? {
+    ModelProvider model = check responsesStreamProvider("plaintext");
+    stream<ai:ChatMessageChunk, ai:Error?> chunkStream = check model->chatAsStream({role: ai:USER, content: "Say hello"});
+    ai:ChatMessageChunk[]|ai:Error result = collectChunks(chunkStream);
+
+    test:assertTrue(result is ai:LlmInvalidResponseError, "A non-JSON frame is an invalid response");
+    string message = (<ai:Error>result).message();
+    test:assertTrue(message.includes("upstream connect error or disconnect/reset before headers"),
+            string `The server's text must be in the message: ${message}`);
+    test:assertFalse(message.includes("FromJsonStringError"), string `The parser's error name leaked: ${message}`);
 }
 
 @test:Config
