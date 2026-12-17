@@ -29,14 +29,13 @@ const DEFAULT_MAX_TOKEN_COUNT = 4096;
 # Supports both the Chat Completions API (default) and the Responses API, selected via the `apiType` configuration.
 public isolated distinct client class ModelProvider {
     *ai:ModelProvider;
-    // Provides the `chat:Client` for the Chat Completions API, or the `responses:Client` for the Responses API.
+    // Provides the clients for the API `apiType` selects: the `chat:Client` or `responses:Client`, and the raw
+    // `http:Client` for streaming, which the generated clients cannot do because they cannot consume
+    // Server-Sent Events. Both are created from the same access token, so a rotating Workload Identity access
+    // token is exchanged once and shared by `chat` and `chatAsStream`.
     private final ClientProvider clientProvider;
     // The `OpenAI-Organization` and `OpenAI-Project` headers, sent with every request.
     private final map<string> & readonly headers;
-    // Provides the raw `http:Client` for the streaming endpoint of whichever API `apiType` selects; the
-    // generated `chat:Client`/`responses:Client` cannot consume Server-Sent Events. It follows the same
-    // authentication as `clientProvider`, including a rotating Workload Identity access token.
-    private final ClientProvider streamClientProvider;
     private final OPEN_AI_MODEL_NAMES modelType;
     private final ApiType apiType;
     private final decimal? temperature;
@@ -78,15 +77,20 @@ public isolated distinct client class ModelProvider {
 
         // With Workload Identity Federation, a new client is created for each new access token.
         final ConnectionConfig & readonly config = connectionConfig.cloneReadOnly();
-        ClientFactory clientFactory = apiType == CHAT_COMPLETIONS
-            ? isolated function(string token) returns ConnectorClient|ai:Error =>
-                createChatClient(token, serviceUrl, config)
-            : isolated function(string token) returns ConnectorClient|ai:Error =>
-                createResponsesClient(token, serviceUrl, config);
+        ClientFactory clientFactory = isolated function(string token) returns ConnectorClient|ai:Error {
+            chat:Client|responses:Client|ai:Error apiClient = apiType == CHAT_COMPLETIONS
+                ? createChatClient(token, serviceUrl, config)
+                : createResponsesClient(token, serviceUrl, config);
+            if apiClient is ai:Error {
+                return apiClient;
+            }
+            http:Client|ai:Error streamClient = createStreamClient(token, serviceUrl, config);
+            if streamClient is ai:Error {
+                return streamClient;
+            }
+            return new ModelClients(apiClient, streamClient);
+        };
         self.clientProvider = check createClientProvider(apiKey, clientFactory, toTokenClientConfig(connectionConfig));
-        ClientFactory streamClientFactory = isolated function(string token) returns ConnectorClient|ai:Error =>
-            createStreamClient(token, serviceUrl, config);
-        self.streamClientProvider = check createClientProvider(apiKey, streamClientFactory, toTokenClientConfig(connectionConfig));
     }
 
     # Sends a chat request to the OpenAI model with the given messages and tools.
@@ -225,7 +229,7 @@ public isolated distinct client class ModelProvider {
         if self.apiType == RESPONSES {
             return self.chatAsStreamViaResponses(messages, tools, stop);
         }
-        http:Client|ai:Error streamClient = getStreamClient(self.streamClientProvider);
+        http:Client|ai:Error streamClient = getStreamClient(self.clientProvider);
         if streamClient is ai:Error {
             return streamClient;
         }
@@ -293,7 +297,7 @@ public isolated distinct client class ModelProvider {
     private isolated function chatAsStreamViaResponses(ai:ChatMessage[]|ai:ChatUserMessage messages,
             ai:ChatCompletionFunctions[] tools, string? stop)
             returns stream<ai:ChatMessageChunk, ai:Error?>|ai:Error {
-        http:Client|ai:Error streamClient = getStreamClient(self.streamClientProvider);
+        http:Client|ai:Error streamClient = getStreamClient(self.clientProvider);
         if streamClient is ai:Error {
             return streamClient;
         }
@@ -1437,14 +1441,25 @@ isolated function createResponsesClient(string token, string serviceUrl, Connect
     return responsesApiClient;
 }
 
+# Returns the generated connector client of a model provider's clients, which also carry the streaming client.
+#
+# + connectorClient - The client the provider returned, or the error from getting it
+# + return - The generated connector client, or an `ai:Error` if the provider could not return one
+isolated function unwrapApiClient(ConnectorClient|ai:Error connectorClient) returns ConnectorClient|ai:Error {
+    if connectorClient is ModelClients {
+        return connectorClient.getApiClient();
+    }
+    return connectorClient;
+}
+
 # Returns the current client for the streaming endpoints.
 #
 # + clientProvider - The streaming client provider of a model provider
 # + return - The client, or an `ai:Error` if it could not be obtained
 isolated function getStreamClient(ClientProvider clientProvider) returns http:Client|ai:Error {
     ConnectorClient connectorClient = check clientProvider.getClient();
-    if connectorClient is http:Client {
-        return connectorClient;
+    if connectorClient is ModelClients {
+        return connectorClient.getStreamClient();
     }
     return error ai:Error("The model provider is not configured for streaming");
 }
@@ -1454,7 +1469,7 @@ isolated function getStreamClient(ClientProvider clientProvider) returns http:Cl
 # + clientProvider - The client provider of a model provider created with `apiType = CHAT_COMPLETIONS`
 # + return - The client, or an `ai:Error` if it could not be obtained
 isolated function getChatClient(ClientProvider clientProvider) returns chat:Client|ai:Error {
-    ConnectorClient connectorClient = check clientProvider.getClient();
+    ConnectorClient connectorClient = check unwrapApiClient(clientProvider.getClient());
     if connectorClient is chat:Client {
         return connectorClient;
     }
@@ -1466,7 +1481,7 @@ isolated function getChatClient(ClientProvider clientProvider) returns chat:Clie
 # + clientProvider - The client provider of a model provider created with `apiType = RESPONSES`
 # + return - The client, or an `ai:Error` if it could not be obtained
 isolated function getResponsesClient(ClientProvider clientProvider) returns responses:Client|ai:Error {
-    ConnectorClient connectorClient = check clientProvider.getClient();
+    ConnectorClient connectorClient = check unwrapApiClient(clientProvider.getClient());
     if connectorClient is responses:Client {
         return connectorClient;
     }
