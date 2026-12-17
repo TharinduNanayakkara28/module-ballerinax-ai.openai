@@ -101,3 +101,7 @@ reasoning fragment, and/or tool-call fragments, with the finish reason set on th
 Tool-call fragments are correlated by `index`, numbered the same way whichever `apiType` is in
 use. `generateAsStream` only ever streams text, since a partial generation is a valid value only
 for `string`; use `generate` for structured output.
+
+OpenAI reports token usage in one more event after the finish reason, and it reaches only the
+observability span, not the chunks. Read the stream to its end, rather than stopping at the finish
+reason, if the span should carry the token counts; a stream closed earlier is traced without them.

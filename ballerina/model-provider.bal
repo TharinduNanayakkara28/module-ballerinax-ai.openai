@@ -219,6 +219,10 @@ public isolated distinct client class ModelProvider {
     # Sends a streaming chat request to the OpenAI model with the given messages and tools.
     # Streams via the Chat Completions API or the Responses API, selected by `apiType`.
     #
+    # OpenAI reports token usage in one more event after the finish reason, and it reaches only the
+    # observability span. Read the stream to its end, not just to the finish reason, for the span to carry
+    # the token counts; a stream closed earlier is traced without them.
+    #
     # + messages - List of chat messages or a single user message
     # + tools - Tool definitions to be used for the tool call
     # + stop - Stop sequence to stop the completion
@@ -479,7 +483,8 @@ public isolated distinct client class ModelProvider {
     // ===== Chat Completions helper methods =====
 
     # Sends a streaming chat request to the model using the given prompt and streams
-    # back the generated answer as text fragments.
+    # back the generated answer as text fragments. Read the stream to its end for the observability span
+    # to carry the token counts, which OpenAI reports after the last fragment.
     #
     # + prompt - The prompt to use in the chat request
     # + return - A stream of text fragments, or an error if generation fails
