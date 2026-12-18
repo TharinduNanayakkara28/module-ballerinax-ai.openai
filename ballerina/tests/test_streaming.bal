@@ -367,7 +367,7 @@ function testResponsesChatStreamPlainTextFrameReportsThePayload() returns error?
 }
 
 isolated function reasoningResponsesProvider(string scenario) returns ModelProvider|ai:Error =>
-    new (API_KEY, GPT_5, string `${STREAM_SERVICE_URL}/${scenario}`, apiType = RESPONSES, reasoningEffort = LOW);
+    new (API_KEY, GPT_5_5, string `${STREAM_SERVICE_URL}/${scenario}`, apiType = RESPONSES, reasoningEffort = LOW);
 
 // An organization that cannot have reasoning summaries still gets its answer: the request is repeated
 // without the summary instead of failing.
