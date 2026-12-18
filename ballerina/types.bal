@@ -90,8 +90,8 @@ public enum ApiType {
 # Supported by both the Chat Completions API (`reasoning_effort`) and the Responses API (`reasoning.effort`).
 # Reducing reasoning effort can result in faster responses and fewer tokens used on reasoning.
 #
-# Each model accepts only a subset of these values; for example, `gpt-5` accepts
-# `minimal`, `low`, `medium` and `high`, while `gpt-5-pro` accepts only `high`.
+# Each model accepts only a subset of these values; for example, `gpt-5.1` accepts
+# `none`, `low`, `medium` and `high`, while `gpt-5.5-pro` accepts only `medium`, `high` and `xhigh`.
 # The value is validated against the selected model when the provider is initialized.
 #
 # Note: the `max` effort accepted by the `gpt-5.6` and `gpt-6` families cannot be represented yet, because
@@ -100,6 +100,10 @@ public enum ApiType {
 @display {label: "Reasoning Effort"}
 public enum ReasoningEffort {
     NONE = "none",
+    # Accepted only by the `gpt-5`, `gpt-5-mini` and `gpt-5-nano` models, which OpenAI shut down on 2026-12-11.
+    # # Deprecated
+    # No supported model accepts this value. Use `LOW` instead.
+    @deprecated
     MINIMAL = "minimal",
     LOW = "low",
     MEDIUM = "medium",
@@ -110,27 +114,57 @@ public enum ReasoningEffort {
 # Model types for OpenAI
 @display {label: "OpenAI Model Names"}
 public enum OPEN_AI_MODEL_NAMES {
+    # # Deprecated
+    # OpenAI shuts this model down on 2027-01-14. Use `GPT_6_LUNA` instead.
+    @deprecated
     GPT_4O = "gpt-4o",
+    # # Deprecated
+    # OpenAI shuts this model down on 2027-01-14. Use `GPT_6_LUNA` instead.
+    @deprecated
     GPT_4O_2024_11_20 = "gpt-4o-2024-11-20",
+    # # Deprecated
+    # OpenAI shuts this model down on 2027-01-14. Use `GPT_6_LUNA` instead.
+    @deprecated
     GPT_4O_2024_08_06 = "gpt-4o-2024-08-06",
+    # # Deprecated
+    # OpenAI shuts this model down on 2027-01-14. Use `GPT_6_LUNA` instead.
+    @deprecated
     GPT_4O_MINI = "gpt-4o-mini",
+    # # Deprecated
+    # OpenAI shuts this model down on 2027-01-14. Use `GPT_6_LUNA` instead.
+    @deprecated
     GPT_4O_MINI_2024_07_18 = "gpt-4o-mini-2024-07-18",
-    O3 = "o3",
-    O3_PRO = "o3-pro",
+    # # Deprecated
+    # OpenAI shuts this model down on 2027-01-14. Use `GPT_6_LUNA` instead.
+    @deprecated
     GPT_4_1_2025_04_14 = "gpt-4.1-2025-04-14",
+    # # Deprecated
+    # OpenAI shuts this model down on 2027-01-14. Use `GPT_6_LUNA` instead.
+    @deprecated
     GPT_4_1 = "gpt-4.1",
+    # # Deprecated
+    # OpenAI shuts this model down on 2027-01-14. Use `GPT_6_LUNA` instead.
+    @deprecated
     GPT_4_1_MINI_2025_04_14 = "gpt-4.1-mini-2025-04-14",
+    # # Deprecated
+    # OpenAI shuts this model down on 2027-01-14. Use `GPT_6_LUNA` instead.
+    @deprecated
     GPT_4_1_MINI = "gpt-4.1-mini",
-    GPT_5 = "gpt-5",
-    GPT_5_MINI = "gpt-5-mini",
-    GPT_5_NANO = "gpt-5-nano",
-    GPT_5_PRO = "gpt-5-pro",
+    # # Deprecated
+    # OpenAI shuts this model down on 2027-04-01. Use `GPT_6_2_SOL` instead.
+    @deprecated
     GPT_5_1 = "gpt-5.1",
     GPT_5_2 = "gpt-5.2",
     GPT_5_2_PRO = "gpt-5.2-pro",
+    # # Deprecated
+    # OpenAI shuts this model down on 2027-04-01. Use `GPT_6_2_SOL` instead.
+    @deprecated
     GPT_5_3_CODEX = "gpt-5.3-codex",
     GPT_5_4 = "gpt-5.4",
     GPT_5_4_MINI = "gpt-5.4-mini",
+    # # Deprecated
+    # OpenAI shuts this model down on 2027-04-01. Use `GPT_6_LUNA` instead.
+    @deprecated
     GPT_5_4_NANO = "gpt-5.4-nano",
     GPT_5_4_PRO = "gpt-5.4-pro",
     GPT_5_5 = "gpt-5.5",
@@ -144,7 +178,10 @@ public enum OPEN_AI_MODEL_NAMES {
     GPT_6_SOL = "gpt-6-sol",
     GPT_6_LUNA = "gpt-6-luna",
     GPT_6_1_SOL = "gpt-6.1-sol",
-    GPT_6_1_TERRA = "gpt-6.1-terra"
+    GPT_6_1_TERRA = "gpt-6.1-terra",
+    GPT_6_2_ASTRA = "gpt-6.2-astra",
+    GPT_6_2_SOL = "gpt-6.2-sol",
+    GPT_6_3_ASTRA = "gpt-6.3-astra"
 }
 
 @display {label: "OpenAI Embedding Model Names"}

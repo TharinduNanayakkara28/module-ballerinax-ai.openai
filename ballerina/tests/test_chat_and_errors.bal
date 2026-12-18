@@ -18,13 +18,13 @@ import ballerina/ai;
 import ballerina/test;
 
 // Reasoning-capable provider over the Responses API.
-final ModelProvider reasoningProvider = check new (API_KEY, GPT_5, SERVICE_URL,
+final ModelProvider reasoningProvider = check new (API_KEY, GPT_5_5, SERVICE_URL,
         reasoningEffort = "low", apiType = RESPONSES);
 // Provider with temperature disabled.
 final ModelProvider noTempProvider = check new (API_KEY, GPT_4_1, SERVICE_URL,
         temperature = (), apiType = CHAT_COMPLETIONS);
 // Reasoning-capable provider over the Chat Completions API.
-final ModelProvider chatReasoningProvider = check new (API_KEY, GPT_5, SERVICE_URL,
+final ModelProvider chatReasoningProvider = check new (API_KEY, GPT_5_5, SERVICE_URL,
         reasoningEffort = "low", apiType = CHAT_COMPLETIONS);
 
 final ai:ChatCompletionFunctions[] weatherTool = [
@@ -155,6 +155,29 @@ function testChatCompletionsGenerateRejectedForResponsesOnlyToolModel() returns 
 }
 
 @test:Config
+function testChatCompletionsToolsRejectedForGpt62And63Models() returns ai:Error? {
+    // These models cannot disable reasoning, and OpenAI rejects function tools with reasoning on the
+    // Chat Completions API, so both chat() with tools and generate() must use the Responses API.
+    OPEN_AI_MODEL_NAMES[] models = [GPT_6_2_ASTRA, GPT_6_2_SOL, GPT_6_3_ASTRA];
+    foreach OPEN_AI_MODEL_NAMES model in models {
+        ModelProvider modelProvider = check new (API_KEY, model, SERVICE_URL);
+        ai:ChatUserMessage userMsg = {role: "user", content: "What is the weather in London?"};
+        ai:ChatAssistantMessage|ai:Error chatResult = modelProvider->chat(userMsg, weatherTool);
+        if chatResult !is ai:Error {
+            test:assertFail(string `Expected an error when '${model}' is given tools on the Chat Completions API`);
+        }
+        test:assertTrue(chatResult.message().includes("only through the Responses API"), chatResult.message());
+
+        int|ai:Error generateResult = modelProvider->generate(`rate this out of 10`);
+        if generateResult !is ai:Error {
+            test:assertFail(string `Expected generate() to fail for '${model}' on the Chat Completions API`);
+        }
+        test:assertTrue(generateResult.message().includes("only through the Responses API"),
+                generateResult.message());
+    }
+}
+
+@test:Config
 function testChatCompletionsChatWithToolsRejectedWithoutNoneEffort() returns ai:Error? {
     // gpt-6-luna defaults to `medium` reasoning, which does not allow tools on the Chat Completions API.
     ModelProvider gpt6LunaProvider = check new (API_KEY, GPT_6_LUNA, SERVICE_URL);
@@ -183,7 +206,8 @@ function testChatCompletionsChatWithToolsAllowedWithNoneEffort() returns ai:Erro
 
 @test:Config
 function testResponsesChatWithToolsForGpt6Models() returns ai:Error? {
-    OPEN_AI_MODEL_NAMES[] gpt6Models = [GPT_6_1_SOL, GPT_6_1_TERRA, GPT_6_SOL, GPT_6_LUNA, GPT_6_ASTRA];
+    OPEN_AI_MODEL_NAMES[] gpt6Models = [GPT_6_1_SOL, GPT_6_1_TERRA, GPT_6_SOL, GPT_6_LUNA, GPT_6_ASTRA,
+        GPT_6_2_ASTRA, GPT_6_2_SOL, GPT_6_3_ASTRA];
     foreach OPEN_AI_MODEL_NAMES model in gpt6Models {
         ModelProvider gpt6Provider = check new (API_KEY, model, SERVICE_URL, apiType = RESPONSES);
         ai:ChatUserMessage userMsg = {role: "user", content: "What is the weather in London?"};

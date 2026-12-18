@@ -39,7 +39,7 @@ Here's how to initialize the Model Provider:
 import ballerina/ai;
 import ballerinax/ai.openai;
 
-final ai:ModelProvider openAiModel = check new openai:ModelProvider("openAiApiKey", modelType = openai:GPT_4O);
+final ai:ModelProvider openAiModel = check new openai:ModelProvider("openAiApiKey", modelType = openai:GPT_5_5);
 ```
 
 The first argument, `apiKey`, sets how the connector authenticates with the OpenAI API. It keeps its name so that existing code still compiles, but it accepts any of the following. The same options apply to `openai:EmbeddingProvider`.
@@ -50,7 +50,7 @@ The first argument, `apiKey`, sets how the connector authenticates with the Open
 
     ```ballerina
     final ai:ModelProvider openAiModel = check new openai:ModelProvider(
-        {apiKey: "openAiApiKey", organization: "org-...", project: "proj_..."}, openai:GPT_4O);
+        {apiKey: "openAiApiKey", organization: "org-...", project: "proj_..."}, openai:GPT_5_5);
     ```
 
 - **Workload Identity Federation** (`openai:WorkloadIdentityConfig`): exchanges an identity token from your identity provider (for example, AWS, Google Cloud, Microsoft Entra ID, Kubernetes, or GitHub Actions) for a short-lived OpenAI access token, so no API key is needed. The connector reuses the access token until it is about to expire, then exchanges the identity token again. An access token never outlives the identity token, and a rejected identity token is not exchanged again, so once the identity token expires or is rejected, create a new model provider with a new identity token. See [Workload identity federation](https://developers.openai.com/api/docs/guides/workload-identity-federation) for how to set up the workload identity provider and service account mapping.
@@ -60,7 +60,7 @@ The first argument, `apiKey`, sets how the connector authenticates with the Open
         identityProviderId: "<workload identity provider ID>",
         serviceAccountId: "<service account ID>",
         identityToken: "<identity token (JWT) from your identity provider>"
-    }, openai:GPT_4O);
+    }, openai:GPT_5_5);
     ```
 
     A module-level `final` provider, as above, cannot be replaced. Use one only when the identity token outlives the application. Many identity tokens expire within an hour, for example Kubernetes projected service account tokens and GitHub Actions OIDC tokens. For those, create the provider where you can replace it, and create a new one with a new identity token before the old identity token expires.
@@ -68,8 +68,8 @@ The first argument, `apiKey`, sets how the connector authenticates with the Open
 - **Access token** (`http:BearerTokenConfig`): an access token obtained elsewhere, sent in the `Authorization: Bearer` header. The connector does not refresh it, so requests fail once it expires.
 
 > **Note:** Some models are restricted on the default Chat Completions API:
-> - `O3_PRO`, `GPT_5_PRO`, `GPT_5_2_PRO`, `GPT_5_3_CODEX`, `GPT_5_4_PRO` and `GPT_5_5_PRO` are available only with `apiType = openai:RESPONSES`.
-> - Tool calling and `generate()` with `GPT_6_ASTRA`, `GPT_6_1_SOL` and `GPT_6_1_TERRA` require `apiType = openai:RESPONSES`.
+> - `GPT_5_2_PRO`, `GPT_5_3_CODEX`, `GPT_5_4_PRO` and `GPT_5_5_PRO` are available only with `apiType = openai:RESPONSES`.
+> - Tool calling and `generate()` with `GPT_6_ASTRA`, `GPT_6_1_SOL`, `GPT_6_1_TERRA`, `GPT_6_2_ASTRA`, `GPT_6_2_SOL` and `GPT_6_3_ASTRA` require `apiType = openai:RESPONSES`.
 > - Tool calling and `generate()` with the `GPT_5_6` family, `GPT_6_SOL` and `GPT_6_LUNA` require `reasoningEffort = openai:NONE`, or `apiType = openai:RESPONSES`.
 
 ### Step 4: Invoke chat completion

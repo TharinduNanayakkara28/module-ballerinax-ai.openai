@@ -45,49 +45,54 @@ final ai:ChatCompletionFunctions[] sampleTools = [
 
 @test:Config
 function testSupportsReasoning() {
-    test:assertTrue(supportsReasoning(O3));
-    test:assertTrue(supportsReasoning(GPT_5));
-    test:assertTrue(supportsReasoning(GPT_5_MINI));
+    test:assertTrue(supportsReasoning(GPT_5_2));
+    test:assertTrue(supportsReasoning(GPT_5_4_MINI));
     test:assertTrue(supportsReasoning(GPT_5_6_SOL));
     test:assertTrue(supportsReasoning(GPT_5_5_PRO));
     test:assertTrue(supportsReasoning(GPT_5_6_LUNA));
     test:assertTrue(supportsReasoning(GPT_6_ASTRA));
     test:assertTrue(supportsReasoning(GPT_6_1_TERRA));
+    test:assertTrue(supportsReasoning(GPT_6_2_ASTRA));
+    test:assertTrue(supportsReasoning(GPT_6_2_SOL));
+    test:assertTrue(supportsReasoning(GPT_6_3_ASTRA));
     test:assertFalse(supportsReasoning(GPT_4O));
     test:assertFalse(supportsReasoning(GPT_4_1));
 }
 
 @test:Config
 function testValidateReasoningEffortAcceptsSupportedEfforts() {
-    test:assertTrue(validateReasoningEffort(GPT_5, MINIMAL) is ());
     test:assertTrue(validateReasoningEffort(GPT_5_1, NONE) is ());
     test:assertTrue(validateReasoningEffort(GPT_5_2, XHIGH) is ());
-    test:assertTrue(validateReasoningEffort(GPT_5_PRO, HIGH) is ());
+    test:assertTrue(validateReasoningEffort(GPT_5_2_PRO, HIGH) is ());
     test:assertTrue(validateReasoningEffort(GPT_5_6_SOL, XHIGH) is ());
     test:assertTrue(validateReasoningEffort(GPT_6_ASTRA, XHIGH) is ());
     test:assertTrue(validateReasoningEffort(GPT_6_1_TERRA, NONE) is ());
     test:assertTrue(validateReasoningEffort(GPT_6_LUNA, NONE) is ());
+    test:assertTrue(validateReasoningEffort(GPT_6_2_ASTRA, HIGH) is ());
+    test:assertTrue(validateReasoningEffort(GPT_6_2_SOL, LOW) is ());
+    test:assertTrue(validateReasoningEffort(GPT_6_3_ASTRA, XHIGH) is ());
     // No reasoning effort at all is always valid.
     test:assertTrue(validateReasoningEffort(GPT_4O, ()) is ());
-    test:assertTrue(validateReasoningEffort(GPT_5, ()) is ());
+    test:assertTrue(validateReasoningEffort(GPT_6_3_ASTRA, ()) is ());
 }
 
 @test:Config
 function testValidateReasoningEffortRejectsUnsupportedEfforts() {
-    // `none` and `xhigh` were introduced after the gpt-5 generation.
-    test:assertTrue(validateReasoningEffort(GPT_5, NONE) is ai:Error);
-    test:assertTrue(validateReasoningEffort(GPT_5, XHIGH) is ai:Error);
-    // gpt-5.1 dropped `minimal` and does not accept `xhigh`.
-    test:assertTrue(validateReasoningEffort(GPT_5_1, MINIMAL) is ai:Error);
+    // gpt-5.1 does not accept `xhigh`.
     test:assertTrue(validateReasoningEffort(GPT_5_1, XHIGH) is ai:Error);
-    // gpt-5-pro only supports `high`.
-    test:assertTrue(validateReasoningEffort(GPT_5_PRO, LOW) is ai:Error);
     // The `*-pro` models do not accept the lower levels.
+    test:assertTrue(validateReasoningEffort(GPT_5_2_PRO, LOW) is ai:Error);
     test:assertTrue(validateReasoningEffort(GPT_5_5_PRO, NONE) is ai:Error);
-    // gpt-6-astra and gpt-6.1-sol cannot disable reasoning, and no gpt-6 model accepts `minimal`.
+    // gpt-6-astra, gpt-6.1-sol, gpt-6.2-astra, gpt-6.2-sol and gpt-6.3-astra cannot disable reasoning.
     test:assertTrue(validateReasoningEffort(GPT_6_ASTRA, NONE) is ai:Error);
     test:assertTrue(validateReasoningEffort(GPT_6_1_SOL, NONE) is ai:Error);
+    test:assertTrue(validateReasoningEffort(GPT_6_2_ASTRA, NONE) is ai:Error);
+    test:assertTrue(validateReasoningEffort(GPT_6_2_SOL, NONE) is ai:Error);
+    test:assertTrue(validateReasoningEffort(GPT_6_3_ASTRA, NONE) is ai:Error);
+    // `minimal` was accepted only by the shut-down gpt-5 generation, so no listed model accepts it.
+    test:assertTrue(validateReasoningEffort(GPT_5_1, MINIMAL) is ai:Error);
     test:assertTrue(validateReasoningEffort(GPT_6_SOL, MINIMAL) is ai:Error);
+    test:assertTrue(validateReasoningEffort(GPT_6_3_ASTRA, MINIMAL) is ai:Error);
 }
 
 @test:Config
@@ -95,10 +100,14 @@ function testValidateChatCompletionsToolCall() {
     // Models without a Chat Completions tool-calling restriction.
     test:assertTrue(validateChatCompletionsToolCall(GPT_4_1, ()) is ());
     test:assertTrue(validateChatCompletionsToolCall(GPT_5_5, MEDIUM) is ());
-    // gpt-6-astra and gpt-6.1-sol/terra need the Responses API for tools, whatever the effort.
+    // gpt-6-astra, gpt-6.1-sol/terra, gpt-6.2-astra/sol and gpt-6.3-astra need the Responses API for
+    // tools, whatever the effort.
     test:assertTrue(validateChatCompletionsToolCall(GPT_6_ASTRA, HIGH) is ai:Error);
     test:assertTrue(validateChatCompletionsToolCall(GPT_6_1_SOL, ()) is ai:Error);
     test:assertTrue(validateChatCompletionsToolCall(GPT_6_1_TERRA, NONE) is ai:Error);
+    test:assertTrue(validateChatCompletionsToolCall(GPT_6_2_ASTRA, HIGH) is ai:Error);
+    test:assertTrue(validateChatCompletionsToolCall(GPT_6_2_SOL, ()) is ai:Error);
+    test:assertTrue(validateChatCompletionsToolCall(GPT_6_3_ASTRA, XHIGH) is ai:Error);
     // The gpt-5.6 family and gpt-6-sol/luna accept tools only with reasoning disabled.
     test:assertTrue(validateChatCompletionsToolCall(GPT_5_6, NONE) is ());
     test:assertTrue(validateChatCompletionsToolCall(GPT_5_6, ()) is ai:Error);
@@ -114,14 +123,16 @@ function testValidateChatCompletionsToolCall() {
 @test:Config
 function testValidateApiType() {
     // Responses-only models are rejected on the Chat Completions API.
-    OPEN_AI_MODEL_NAMES[] responsesOnlyModels = [O3_PRO, GPT_5_PRO, GPT_5_2_PRO, GPT_5_3_CODEX, GPT_5_4_PRO, GPT_5_5_PRO];
+    OPEN_AI_MODEL_NAMES[] responsesOnlyModels = [GPT_5_2_PRO, GPT_5_3_CODEX, GPT_5_4_PRO, GPT_5_5_PRO];
     foreach OPEN_AI_MODEL_NAMES model in responsesOnlyModels {
         test:assertTrue(validateApiType(model, CHAT_COMPLETIONS) is ai:Error, model);
         test:assertTrue(validateApiType(model, RESPONSES) is (), model);
     }
     // Other models are available on both APIs.
     test:assertTrue(validateApiType(GPT_5_5, CHAT_COMPLETIONS) is ());
-    test:assertTrue(validateApiType(O3, CHAT_COMPLETIONS) is ());
+    test:assertTrue(validateApiType(GPT_6_2_ASTRA, CHAT_COMPLETIONS) is ());
+    test:assertTrue(validateApiType(GPT_6_2_SOL, CHAT_COMPLETIONS) is ());
+    test:assertTrue(validateApiType(GPT_6_3_ASTRA, CHAT_COMPLETIONS) is ());
 }
 
 @test:Config
@@ -144,7 +155,7 @@ function testValidateReasoningEffortRejectsNonReasoningModels() {
 
 @test:Config
 function testInitFailsForUnsupportedReasoningEffort() {
-    ModelProvider|ai:Error result = new (API_KEY, GPT_5_PRO, SERVICE_URL, reasoningEffort = LOW);
+    ModelProvider|ai:Error result = new (API_KEY, GPT_6_3_ASTRA, SERVICE_URL, reasoningEffort = NONE);
     if result !is ai:Error {
         test:assertFail("Expected initialization to fail for an unsupported reasoning effort");
     }
